@@ -1,0 +1,2667 @@
+<!DOCTYPE html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, viewport-fit=cover"
+    />
+    <title>LuccApp — Seguimiento Médico de tu Bebé</title>
+    <meta
+      name="description"
+      content="LuccApp: seguimiento integral de controles médicos, crecimiento, vacunación y citas de tu bebé."
+    />
+
+    <!-- PWA & Mobile Meta Tags (Android Chrome + iOS Safari) -->
+    <link rel="manifest" href="./manifest.json" />
+    <meta id="meta-theme-color" name="theme-color" content="#7DD3FC" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta
+      id="meta-apple-status-bar"
+      name="apple-mobile-web-app-status-bar-style"
+      content="default"
+    />
+    <meta name="apple-mobile-web-app-title" content="LuccApp" />
+    <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png" />
+    <link rel="icon" type="image/svg+xml" href="./icons/icon.svg" />
+    <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
+
+    <!-- Aplicar tema guardado antes del primer pintado (evita parpadeo) -->
+    <script>
+      (function () {
+        try {
+          var saved = localStorage.getItem("luccapp_theme");
+          var prefersDark =
+            window.matchMedia &&
+            window.matchMedia("(prefers-color-scheme: dark)").matches;
+          var theme = saved === "dark" || saved === "light" ? saved : prefersDark ? "dark" : "light";
+          document.documentElement.dataset.theme = theme;
+          var metaTheme = document.getElementById("meta-theme-color");
+          if (metaTheme) metaTheme.setAttribute("content", theme === "dark" ? "#0F172A" : "#7DD3FC");
+          var metaApple = document.getElementById("meta-apple-status-bar");
+          if (metaApple) metaApple.setAttribute("content", theme === "dark" ? "black-translucent" : "default");
+        } catch (e) {}
+      })();
+    </script>
+
+    <!-- Google Fonts: Plus Jakarta Sans + Nunito -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+      tailwind.config = {
+        theme: {
+          extend: {
+            colors: {
+              ivory: "#FDFCFB",
+              pearl: "#EEF2F6",
+              skyPastel: "#7DD3FC",
+              skyStrong: "#38BDF8",
+              skySoft: "#F0F9FF",
+              lavender: "#C4B5FD",
+              lavenderSoft: "#F5F3FF",
+              mint: "#86EFAC",
+              mintSoft: "#F0FDF4",
+              peach: "#FDBA74",
+              peachSoft: "#FFF7ED",
+              ink: "#1E293B",
+              inkDark: "#0F172A",
+              muted: "#64748B",
+            },
+            fontFamily: {
+              sans: ["Plus Jakarta Sans", "system-ui", "sans-serif"],
+              display: ["Nunito", "Plus Jakarta Sans", "sans-serif"],
+            },
+          },
+        },
+      };
+    </script>
+
+    <!-- Chart.js + jsPDF + jsPDF-AutoTable CDNs -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.4/dist/jspdf.plugin.autotable.min.js"></script>
+
+    <link rel="stylesheet" href="./styles.css?v=1.6.1" />
+  </head>
+
+  <body class="bg-ivory text-ink antialiased selection:bg-skyPastel/40">
+    <!-- Toast Notifications -->
+    <div
+      id="toast-container"
+      class="fixed top-4 left-1/2 -translate-x-1/2 z-[100] w-[92%] max-w-md flex flex-col gap-2 pointer-events-none"
+      aria-live="polite"
+    ></div>
+
+    <!-- ======================================================================
+         PANTALLA DE CARGA INICIAL
+         ====================================================================== -->
+    <div
+      id="loading-screen"
+      class="fixed inset-0 z-50 flex flex-col items-center justify-center bg-ivory px-6 text-center"
+    >
+      <img
+        src="./icons/icon-192.png"
+        alt="LuccApp"
+        class="w-20 h-20 rounded-3xl shadow-sm mb-4 animate-pulse"
+      />
+      <h1 class="font-display text-2xl font-extrabold text-ink tracking-tight">
+        LuccApp
+      </h1>
+      <p class="text-sm text-muted mt-1">Preparando el historial de tu bebé…</p>
+    </div>
+
+    <!-- ======================================================================
+         PANTALLA DE ACCESO (GOOGLE SIGN-IN / MODO DEMO LOCAL)
+         ====================================================================== -->
+    <section
+      id="auth-screen"
+      class="hidden min-h-[100dvh] flex flex-col items-center justify-center px-5 py-10 relative"
+    >
+      <!-- Botón de tema en pantalla de acceso -->
+      <button
+        type="button"
+        data-theme-toggle
+        class="absolute top-5 right-5 p-2.5 rounded-2xl bg-white border border-pearl text-muted hover:text-ink shadow-sm transition"
+        title="Cambiar entre tema claro y oscuro"
+        aria-label="Cambiar entre tema claro y oscuro"
+      >
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M21.752 15.002A9.718 9.718 0 0118 15.75c-5.385 0-9.75-4.365-9.75-9.75 0-1.33.266-2.597.748-3.752A9.753 9.753 0 003 11.25C3 16.635 7.365 21 12.75 21a9.753 9.753 0 009.002-5.998z"/>
+        </svg>
+      </button>
+
+      <div class="w-full max-w-md pastel-card p-7 sm:p-8 text-center">
+        <div class="flex justify-center mb-5">
+          <img
+            src="./icons/icon-192.png"
+            alt="Icono de LuccApp"
+            class="w-20 h-20 rounded-3xl shadow-sm ring-4 ring-skySoft"
+          />
+        </div>
+
+        <span
+          class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-lavenderSoft text-xs font-bold text-[#5B21B6] border border-lavender/60 mb-3"
+        >
+          Espacio Familiar Compartido
+        </span>
+
+        <h1 class="font-display text-3xl font-extrabold text-ink tracking-tight">
+          LuccApp
+        </h1>
+        <p class="text-sm text-muted mt-2 leading-relaxed">
+          Seguimiento integral de citas médicas, crecimiento, fotos y vacunas de
+          tu bebé, sincronizado entre mamá y papá.
+        </p>
+
+        <!-- Aviso si aún no se pegan credenciales de Firebase -->
+        <div
+          id="firebase-setup-banner"
+          class="hidden mt-5 text-left rounded-2xl bg-peachSoft border border-peach/80 p-4 text-xs text-[#7C2D12] leading-relaxed"
+        >
+          <p class="font-bold text-sm mb-1">Firebase aún no está configurado</p>
+          <p>
+            Pega tus credenciales en
+            <code class="px-1.5 py-0.5 rounded bg-white/80 font-mono text-[11px]"
+              >firebase-config.js</code
+            >
+            para activar el acceso con Google y la sincronización en la nube.
+            Mientras tanto, puedes probar todas las funciones en modo local.
+          </p>
+        </div>
+
+        <!-- Mensaje de error de autenticación -->
+        <div
+          id="auth-error-box"
+          class="hidden mt-4 text-left rounded-2xl bg-peachSoft border border-peach p-3.5 text-xs text-[#9A3412]"
+        ></div>
+
+        <!-- Botón Google Sign-In -->
+        <button
+          id="btn-google-signin"
+          type="button"
+          class="mt-6 w-full flex items-center justify-center gap-3 px-5 py-3.5 rounded-2xl bg-white border border-pearl shadow-sm hover:bg-slate-50 active:scale-[0.99] transition font-bold text-inkDark text-sm"
+        >
+          <svg class="w-5 h-5 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+            <path
+              fill="#4285F4"
+              d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.51h6.47a5.54 5.54 0 0 1-2.4 3.63v3h3.88c2.27-2.09 3.54-5.17 3.54-8.87z"
+            />
+            <path
+              fill="#34A853"
+              d="M12 24c3.24 0 5.96-1.07 7.95-2.9l-3.88-3c-1.07.72-2.45 1.15-4.07 1.15-3.13 0-5.78-2.11-6.73-4.96H1.26v3.09A12 12 0 0 0 12 24z"
+            />
+            <path
+              fill="#FBBC05"
+              d="M5.27 14.29a7.21 7.21 0 0 1 0-4.58V6.62H1.26a12 12 0 0 0 0 10.76l4.01-3.09z"
+            />
+            <path
+              fill="#EA4335"
+              d="M12 4.75c1.76 0 3.35.61 4.6 1.8l3.45-3.45C17.95 1.19 15.23 0 12 0A12 12 0 0 0 1.26 6.62l4.01 3.09c.95-2.85 3.6-4.96 6.73-4.96z"
+            />
+          </svg>
+          <span>Continuar con Google</span>
+        </button>
+
+        <!-- Botón de modo demostración local (visible si Firebase no está configurado) -->
+        <button
+          id="btn-demo-mode"
+          type="button"
+          class="hidden mt-3 w-full btn-primary px-5 py-3.5 text-sm"
+        >
+          Entrar en Modo Prueba Local
+        </button>
+
+        <div class="mt-6 grid grid-cols-3 gap-2 text-[11px] text-muted">
+          <div class="rounded-2xl bg-lavenderSoft/70 p-2.5">
+            <span class="block font-bold text-ink">Citas .ics</span>
+            Avisos 24h
+          </div>
+          <div class="rounded-2xl bg-skySoft/80 p-2.5">
+            <span class="block font-bold text-ink">Crecimiento</span>
+            Fotos y curvas
+          </div>
+          <div class="rounded-2xl bg-mintSoft/90 p-2.5">
+            <span class="block font-bold text-ink">Vacunas</span>
+            Control y PDF
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================================================================
+         APLICACIÓN PRINCIPAL
+         ====================================================================== -->
+    <div id="app-shell" class="hidden min-h-[100dvh] flex flex-col">
+      <!-- Encabezado superior fijo -->
+      <header
+        class="sticky top-0 z-30 bg-ivory/90 backdrop-blur-md border-b border-pearl"
+      >
+        <div
+          class="max-w-xl mx-auto px-4 py-3 flex items-center justify-between gap-3"
+        >
+          <button
+            id="btn-open-baby-profile"
+            type="button"
+            class="flex items-center gap-3 text-left group min-w-0"
+            title="Editar perfil del bebé"
+          >
+            <img
+              src="./icons/icon-192.png"
+              alt="LuccApp"
+              class="w-10 h-10 rounded-2xl shadow-sm shrink-0 group-hover:scale-105 transition"
+            />
+            <div class="min-w-0">
+              <div class="flex items-center gap-1.5">
+                <h1
+                  id="header-baby-name"
+                  class="font-display text-lg font-extrabold text-ink leading-tight truncate"
+                >
+                  Lucca
+                </h1>
+                <span
+                  class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-skySoft text-inkDark border border-skyPastel/60 shrink-0"
+                >
+                  Editar
+                </span>
+              </div>
+              <p
+                id="header-baby-age"
+                class="text-xs text-muted font-medium truncate"
+              >
+                Configura fecha de nacimiento
+              </p>
+              <p
+                id="header-baby-corrected-age"
+                class="hidden text-[11px] text-[#5B21B6] font-semibold truncate"
+              ></p>
+            </div>
+          </button>
+
+          <div class="flex items-center gap-2 shrink-0">
+            <!-- Botón de instalación PWA (aparece en Chrome/Android cuando es instalable) -->
+            <button
+              id="btn-install-pwa"
+              type="button"
+              class="hidden px-2.5 py-1.5 rounded-xl bg-skySoft border border-skyPastel text-xs font-bold text-inkDark"
+              title="Instalar LuccApp en tu pantalla de inicio"
+            >
+              Instalar
+            </button>
+
+            <!-- Estado de sincronización / modo -->
+            <span
+              id="sync-badge"
+              class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-mintSoft border border-mint/70 text-[11px] font-semibold text-[#166534]"
+            >
+              <span class="w-2 h-2 rounded-full bg-[#22C55E]"></span>
+              <span id="sync-badge-text">En línea</span>
+            </span>
+
+            <!-- Alternar tema claro / oscuro (preferencia por dispositivo) -->
+            <button
+              id="btn-theme-toggle"
+              type="button"
+              data-theme-toggle
+              class="p-2 rounded-xl bg-white border border-pearl text-muted hover:text-ink hover:bg-slate-50 transition"
+              title="Cambiar entre tema claro y oscuro"
+              aria-label="Cambiar entre tema claro y oscuro"
+            >
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M21.752 15.002A9.718 9.718 0 0118 15.75c-5.385 0-9.75-4.365-9.75-9.75 0-1.33.266-2.597.748-3.752A9.753 9.753 0 003 11.25C3 16.635 7.365 21 12.75 21a9.753 9.753 0 009.002-5.998z"/>
+              </svg>
+            </button>
+
+            <!-- Menú / Cerrar sesión -->
+            <button
+              id="btn-signout"
+              type="button"
+              class="p-2 rounded-xl bg-white border border-pearl text-muted hover:text-ink hover:bg-slate-50 transition"
+              title="Cerrar sesión"
+              aria-label="Cerrar sesión"
+            >
+              <svg
+                class="w-4 h-4"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                viewBox="0 0 24 24"
+              >
+                <path
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  d="M15.75 9V5.25A2.25 2.25 0 0013.5 3h-6a2.25 2.25 0 00-2.25 2.25v13.5A2.25 2.25 0 007.5 21h6a2.25 2.25 0 002.25-2.25V15m3 0l3-3m0 0l-3-3m3 3H9"
+                />
+              </svg>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <!-- Contenido principal (4 pestañas) -->
+      <main class="flex-1 max-w-xl w-full mx-auto px-4 pt-5 app-main-padding">
+        <!-- Banner suave si falta fecha de nacimiento -->
+        <div
+          id="missing-dob-banner"
+          class="hidden mb-5 rounded-3xl bg-skySoft border border-skyPastel/80 p-4 flex items-center justify-between gap-3"
+        >
+          <div class="text-xs text-ink leading-relaxed">
+            <p class="font-bold text-sm text-inkDark">
+              Agrega la fecha de nacimiento de tu bebé
+            </p>
+            <p class="text-muted mt-0.5">
+              Así calcularemos automáticamente su edad exacta en meses y días en
+              cada cita, control y vacuna.
+            </p>
+          </div>
+          <button
+            id="btn-banner-dob"
+            type="button"
+            class="btn-primary px-3.5 py-2 text-xs shrink-0"
+          >
+            Configurar
+          </button>
+        </div>
+
+        <!-- ================================================================
+             PESTAÑA 1: CITAS MÉDICAS + BITÁCORA DE FIEBRE Y MEDICAMENTOS
+             ================================================================ -->
+        <section id="tab-appointments" class="tab-panel space-y-5">
+          <!-- Selector rápido superior: Citas Médicas | Fiebre y Remedios -->
+          <div class="pastel-card p-1.5 grid grid-cols-2 gap-1.5">
+            <button
+              type="button"
+              data-home-subtab="appointments"
+              class="home-subtab-btn active py-2.5 px-3 rounded-2xl text-xs font-extrabold transition flex items-center justify-center gap-1.5"
+            >
+              <span>📅 Citas Médicas</span>
+            </button>
+            <button
+              type="button"
+              data-home-subtab="health"
+              class="home-subtab-btn py-2.5 px-3 rounded-2xl text-xs font-extrabold transition flex items-center justify-center gap-1.5"
+            >
+              <span>🌡️ Fiebre y Remedios</span>
+              <span
+                id="health-24h-dot"
+                class="hidden w-2 h-2 rounded-full bg-[#FB923C]"
+                title="Registros en las últimas 24 horas"
+              ></span>
+            </button>
+          </div>
+
+          <!-- Sub-vista A: Citas Médicas -->
+          <div id="subtab-appointments-view" class="space-y-5">
+            <!-- Tarjeta Destacada: Próxima Cita + Checklist Previo -->
+            <div id="next-appointment-card"></div>
+
+            <!-- Encabezado y botón nueva cita -->
+            <div class="flex items-center justify-between gap-3 pt-1">
+              <div>
+                <h2 class="font-display text-xl font-extrabold text-ink">
+                  Citas Médicas
+                </h2>
+                <p class="text-xs text-muted">
+                  Agenda controles y descarga avisos para tu calendario
+                </p>
+              </div>
+              <button
+                id="btn-new-appointment"
+                type="button"
+                class="btn-primary px-4 py-2.5 text-sm inline-flex items-center gap-1.5 shrink-0"
+              >
+                <svg
+                  class="w-4 h-4"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2.5"
+                  viewBox="0 0 24 24"
+                >
+                  <path
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    d="M12 4.5v15m7.5-7.5h-15"
+                  />
+                </svg>
+                <span>Nueva cita</span>
+              </button>
+            </div>
+
+            <!-- Filtro rápido por paciente (Todas | Lucca | Pareja) -->
+            <div
+              id="appointment-patient-filters"
+              class="flex items-center gap-2 overflow-x-auto no-scrollbar"
+            >
+              <button
+                type="button"
+                class="filter-chip active"
+                data-apt-patient-filter="all"
+              >
+                Todas
+              </button>
+              <button
+                type="button"
+                class="filter-chip"
+                data-apt-patient-filter="baby"
+              >
+                <span id="apt-filter-baby-label">👶 Mi Lucca</span>
+              </button>
+              <button
+                type="button"
+                class="filter-chip"
+                data-apt-patient-filter="partner"
+              >
+                💛 Mi Chechi
+              </button>
+            </div>
+
+            <!-- Próximas citas -->
+            <div class="space-y-3">
+              <div class="flex items-center justify-between">
+                <h3 class="text-xs font-bold uppercase tracking-wider text-muted">
+                  Próximas citas
+                </h3>
+                <span
+                  id="upcoming-count-badge"
+                  class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-lavenderSoft text-[#5B21B6]"
+                  >0</span
+                >
+              </div>
+              <div id="upcoming-appointments-list" class="space-y-3"></div>
+            </div>
+
+            <!-- Citas pasadas -->
+            <div class="space-y-3 pt-2">
+              <div class="flex items-center justify-between">
+                <h3 class="text-xs font-bold uppercase tracking-wider text-muted">
+                  Historial de citas pasadas
+                </h3>
+                <span
+                  id="past-count-badge"
+                  class="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-slate-100 text-muted"
+                  >0</span
+                >
+              </div>
+              <div id="past-appointments-list" class="space-y-3"></div>
+            </div>
+          </div>
+
+          <!-- Sub-vista B: Bitácora rápida de Fiebre, Medicamentos y Síntomas -->
+          <div id="subtab-health-view" class="hidden space-y-5">
+            <div class="flex items-center justify-between gap-3">
+              <div>
+                <h2 class="font-display text-xl font-extrabold text-ink">
+                  Fiebre y Remedios
+                </h2>
+                <p class="text-xs text-muted">
+                  Bitácora rápida sincronizada entre mamá y papá
+                </p>
+              </div>
+              <button
+                id="btn-new-health"
+                type="button"
+                class="btn-primary px-4 py-2.5 text-sm inline-flex items-center gap-1.5 shrink-0"
+              >
+                <svg
+                  class="w-4 h-4"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2.5"
+                  viewBox="0 0 24 24"
+                >
+                  <path
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    d="M12 4.5v15m7.5-7.5h-15"
+                  />
+                </svg>
+                <span>Registrar</span>
+              </button>
+            </div>
+
+            <!-- Resumen rápido últimas 24h -->
+            <div id="health-recent-card"></div>
+
+            <!-- Filtros de tipo -->
+            <div
+              id="health-type-filters"
+              class="flex items-center gap-2 overflow-x-auto no-scrollbar"
+            >
+              <button type="button" class="filter-chip active" data-health-filter="all">
+                Todos
+              </button>
+              <button type="button" class="filter-chip" data-health-filter="fever">
+                🌡️ Fiebre
+              </button>
+              <button type="button" class="filter-chip" data-health-filter="medication">
+                💊 Medicamentos
+              </button>
+              <button type="button" class="filter-chip" data-health-filter="symptom">
+                🩺 Síntomas
+              </button>
+            </div>
+
+            <!-- Lista cronológica de eventos de salud -->
+            <div id="health-list" class="space-y-3"></div>
+          </div>
+        </section>
+
+        <!-- ================================================================
+             PESTAÑA 2: CRECIMIENTO Y FOTOS
+             ================================================================ -->
+        <section id="tab-growth" class="tab-panel hidden space-y-5">
+          <!-- Encabezado y botón nuevo registro -->
+          <div class="flex items-center justify-between gap-3">
+            <div>
+              <h2 class="font-display text-xl font-extrabold text-ink">
+                Crecimiento
+              </h2>
+              <p class="text-xs text-muted">
+                Peso, estatura, perímetro cefálico y recetas
+              </p>
+            </div>
+            <button
+              id="btn-new-growth"
+              type="button"
+              class="btn-primary px-4 py-2.5 text-sm inline-flex items-center gap-1.5 shrink-0"
+            >
+              <svg
+                class="w-4 h-4"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2.5"
+                viewBox="0 0 24 24"
+              >
+                <path
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  d="M12 4.5v15m7.5-7.5h-15"
+                />
+              </svg>
+              <span>Registrar</span>
+            </button>
+          </div>
+
+          <!-- Resumen rápido de últimas métricas -->
+          <div id="growth-summary-cards" class="grid grid-cols-3 gap-2.5"></div>
+
+          <!-- Búsqueda y filtros rápidos -->
+          <div class="pastel-card p-4 space-y-3">
+            <div class="relative">
+              <svg
+                class="w-4 h-4 text-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                viewBox="0 0 24 24"
+              >
+                <path
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z"
+                />
+              </svg>
+              <input
+                id="growth-search-input"
+                type="search"
+                class="pastel-input pl-10 py-2.5 text-sm"
+                placeholder="Buscar en observaciones, lugar o notas…"
+              />
+            </div>
+
+            <!-- Chips de filtro por tipo de registro -->
+            <div
+              id="growth-type-filters"
+              class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5"
+            >
+              <button
+                type="button"
+                class="filter-chip active"
+                data-growth-filter="all"
+              >
+                Todos
+              </button>
+              <button
+                type="button"
+                class="filter-chip"
+                data-growth-filter="with-photo"
+              >
+                Con foto
+              </button>
+              <button
+                type="button"
+                class="filter-chip"
+                data-growth-filter="with-head"
+              >
+                Con P. cefálico
+              </button>
+              <button
+                type="button"
+                class="filter-chip"
+                data-growth-filter="with-notes"
+              >
+                Con observaciones
+              </button>
+            </div>
+
+            <!-- Filtro de rango de fechas -->
+            <div class="grid grid-cols-2 gap-2.5 pt-1">
+              <div>
+                <label
+                  for="growth-date-from"
+                  class="block text-[11px] font-semibold text-muted mb-1"
+                  >Desde</label
+                >
+                <input
+                  id="growth-date-from"
+                  type="date"
+                  class="pastel-input py-2 text-xs"
+                />
+              </div>
+              <div>
+                <label
+                  for="growth-date-to"
+                  class="block text-[11px] font-semibold text-muted mb-1"
+                  >Hasta</label
+                >
+                <input
+                  id="growth-date-to"
+                  type="date"
+                  class="pastel-input py-2 text-xs"
+                />
+              </div>
+            </div>
+
+            <div
+              id="growth-filter-status"
+              class="hidden flex items-center justify-between pt-1 text-xs"
+            >
+              <span id="growth-filter-count" class="text-muted font-medium"></span>
+              <button
+                id="btn-clear-growth-filters"
+                type="button"
+                class="font-bold text-skyStrong hover:underline"
+              >
+                Limpiar filtros
+              </button>
+            </div>
+          </div>
+
+          <!-- Lista histórica de mediciones -->
+          <div id="growth-list" class="space-y-3"></div>
+        </section>
+
+        <!-- ================================================================
+             PESTAÑA 3: VACUNAS
+             ================================================================ -->
+        <section id="tab-vaccines" class="tab-panel hidden space-y-5">
+          <!-- Encabezado y botón nueva vacuna -->
+          <div class="flex items-center justify-between gap-3">
+            <div>
+              <h2 class="font-display text-xl font-extrabold text-ink">
+                Vacunas
+              </h2>
+              <p class="text-xs text-muted">
+                Calendario de dosis pendientes y aplicadas
+              </p>
+            </div>
+            <button
+              id="btn-new-vaccine"
+              type="button"
+              class="btn-primary px-4 py-2.5 text-sm inline-flex items-center gap-1.5 shrink-0"
+            >
+              <svg
+                class="w-4 h-4"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2.5"
+                viewBox="0 0 24 24"
+              >
+                <path
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  d="M12 4.5v15m7.5-7.5h-15"
+                />
+              </svg>
+              <span>Nueva vacuna</span>
+            </button>
+          </div>
+
+          <!-- Banner de alerta para vacunas próximas (≤7 días) o atrasadas -->
+          <div id="vaccines-alert-banner" class="hidden"></div>
+
+          <!-- Nota pedagógica automática para bebés prematuros -->
+          <div
+            id="vaccines-preterm-note"
+            class="hidden rounded-2xl bg-skySoft/80 border border-skyPastel/60 px-3.5 py-2.5 text-[11px] text-ink leading-relaxed"
+          >
+            <strong>Nota prematuridad:</strong> las vacunas siempre siguen la
+            <strong>edad cronológica</strong> (no se retrasan por edad corregida).
+          </div>
+
+          <!-- Resumen de progreso de vacunación -->
+          <div id="vaccines-progress-card" class="pastel-card p-4"></div>
+
+          <!-- Filtros de estado -->
+          <div
+            id="vaccine-status-filters"
+            class="flex items-center gap-2 overflow-x-auto no-scrollbar"
+          >
+            <button
+              type="button"
+              class="filter-chip active"
+              data-vaccine-filter="all"
+            >
+              Todas
+            </button>
+            <button
+              type="button"
+              class="filter-chip"
+              data-vaccine-filter="pending"
+            >
+              Pendientes / Programadas
+            </button>
+            <button
+              type="button"
+              class="filter-chip"
+              data-vaccine-filter="applied"
+            >
+              Aplicadas
+            </button>
+          </div>
+
+          <!-- Lista de vacunas -->
+          <div id="vaccines-list" class="space-y-3"></div>
+        </section>
+
+        <!-- ================================================================
+             PESTAÑA 4: EVOLUCIÓN, RESUMEN RÁPIDO Y PDF
+             ================================================================ -->
+        <section id="tab-evolution" class="tab-panel hidden space-y-5">
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <h2 class="font-display text-xl font-extrabold text-ink">
+                Evolución y Reportes
+              </h2>
+              <p class="text-xs text-muted">
+                Curvas con referencia OMS (0–24m), compartir, PDF y respaldo
+              </p>
+            </div>
+            <span
+              id="oms-sex-pill"
+              class="text-[11px] font-bold px-2.5 py-1 rounded-full bg-skySoft border border-skyPastel/60 text-inkDark shrink-0"
+            >
+              OMS Niño
+            </span>
+          </div>
+
+          <!-- Selector Edad Corregida vs Cronológica para curvas OMS (visible si es prematuro) -->
+          <div
+            id="oms-age-mode-bar"
+            class="hidden pastel-card p-1.5 grid grid-cols-2 gap-1.5"
+          >
+            <button
+              type="button"
+              data-oms-age-mode="corrected"
+              class="home-subtab-btn active py-2 px-3 rounded-2xl text-xs font-extrabold transition"
+            >
+              Edad corregida (OMS)
+            </button>
+            <button
+              type="button"
+              data-oms-age-mode="chronological"
+              class="home-subtab-btn py-2 px-3 rounded-2xl text-xs font-extrabold transition"
+            >
+              Edad cronológica
+            </button>
+          </div>
+
+          <!-- Gráfico 1: Peso vs Edad (OMS) -->
+          <div class="pastel-card p-5">
+            <div class="flex items-start justify-between gap-2 mb-3">
+              <div>
+                <h3 class="font-display text-base font-extrabold text-ink">
+                  Peso vs. Edad
+                </h3>
+                <p id="chart-weight-percentile" class="text-xs text-muted">
+                  Evolución en kilogramos (kg) · Referencia OMS
+                </p>
+              </div>
+              <span
+                id="chart-weight-latest"
+                class="px-3 py-1 rounded-full bg-skySoft border border-skyPastel/70 text-xs font-bold text-inkDark shrink-0"
+                >--</span
+              >
+            </div>
+            <div class="chart-box">
+              <canvas id="chart-weight"></canvas>
+            </div>
+            <p
+              id="chart-weight-empty"
+              class="hidden text-center text-xs text-muted py-6"
+            >
+              Registra al menos un control en "Crecimiento" para ver la curva de
+              peso.
+            </p>
+          </div>
+
+          <!-- Gráfico 2: Estatura vs Edad (OMS) -->
+          <div class="pastel-card p-5">
+            <div class="flex items-start justify-between gap-2 mb-3">
+              <div>
+                <h3 class="font-display text-base font-extrabold text-ink">
+                  Estatura vs. Edad
+                </h3>
+                <p id="chart-height-percentile" class="text-xs text-muted">
+                  Evolución en centímetros (cm) · Referencia OMS
+                </p>
+              </div>
+              <span
+                id="chart-height-latest"
+                class="px-3 py-1 rounded-full bg-lavenderSoft border border-lavender/70 text-xs font-bold text-[#4C1D95] shrink-0"
+                >--</span
+              >
+            </div>
+            <div class="chart-box">
+              <canvas id="chart-height"></canvas>
+            </div>
+            <p
+              id="chart-height-empty"
+              class="hidden text-center text-xs text-muted py-6"
+            >
+              Registra al menos un control en "Crecimiento" para ver la curva de
+              estatura.
+            </p>
+          </div>
+
+          <!-- Gráfico 3: Perímetro Cefálico vs Edad (OMS) -->
+          <div class="pastel-card p-5">
+            <div class="flex items-start justify-between gap-2 mb-3">
+              <div>
+                <h3 class="font-display text-base font-extrabold text-ink">
+                  Perímetro Cefálico vs. Edad
+                </h3>
+                <p id="chart-head-percentile" class="text-xs text-muted">
+                  Evolución en centímetros (cm) · Referencia OMS
+                </p>
+              </div>
+              <span
+                id="chart-head-latest"
+                class="px-3 py-1 rounded-full bg-mintSoft border border-mint/70 text-xs font-bold text-[#14532D] shrink-0"
+                >--</span
+              >
+            </div>
+            <div class="chart-box">
+              <canvas id="chart-head"></canvas>
+            </div>
+            <p
+              id="chart-head-empty"
+              class="hidden text-center text-xs text-muted py-6"
+            >
+              Registra al menos un control con perímetro cefálico para ver esta
+              curva.
+            </p>
+          </div>
+
+          <p class="text-[11px] text-muted text-center px-2">
+            Bandas orientativas OMS (P3, P15, P50, P85 y P97 de 0 a 24 meses).
+            Interpreta siempre los percentiles junto a tu pediatra.
+          </p>
+
+          <!-- Tarjeta de Resumen Rápido, Compartir, PDF y Respaldo JSON -->
+          <div class="pastel-card p-5 space-y-4">
+            <div>
+              <h3 class="font-display text-base font-extrabold text-ink">
+                Compartir, PDF y Respaldo
+              </h3>
+              <p class="text-xs text-muted mt-0.5">
+                Envía un resumen por WhatsApp en un toque, exporta el historial
+                clínico PDF o descarga tu copia de seguridad.
+              </p>
+            </div>
+
+            <!-- Vista previa del resumen rápido -->
+            <pre
+              id="quick-summary-preview"
+              class="whitespace-pre-wrap font-sans text-xs text-ink bg-ivory border border-pearl rounded-2xl p-3.5 leading-relaxed"
+            ></pre>
+
+            <div class="grid grid-cols-2 gap-2.5">
+              <button
+                id="btn-share-summary"
+                type="button"
+                class="btn-mint px-3.5 py-3 text-xs sm:text-sm inline-flex items-center justify-center gap-1.5"
+              >
+                <span>📤 Compartir</span>
+              </button>
+
+              <button
+                id="btn-copy-summary"
+                type="button"
+                class="btn-lavender px-3.5 py-3 text-xs sm:text-sm inline-flex items-center justify-center gap-1.5"
+              >
+                <span id="btn-copy-summary-label">📋 Copiar resumen</span>
+              </button>
+
+              <button
+                id="btn-export-pdf"
+                type="button"
+                class="btn-primary col-span-2 px-4 py-3 text-sm inline-flex items-center justify-center gap-2"
+              >
+                <svg
+                  class="w-4 h-4 shrink-0"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2.2"
+                  viewBox="0 0 24 24"
+                >
+                  <path
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3"
+                  />
+                </svg>
+                <span>Exportar Historial PDF Completo</span>
+              </button>
+
+              <button
+                id="btn-export-backup"
+                type="button"
+                class="btn-secondary col-span-2 px-4 py-2.5 text-xs inline-flex items-center justify-center gap-1.5"
+              >
+                <span>💾 Descargar copia de seguridad completa (JSON)</span>
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <!-- ================================================================
+             PESTAÑA 5: RECUERDOS (ÁLBUM DE MOMENTOS FAMILIARES)
+             ================================================================ -->
+        <section id="tab-memories" class="tab-panel hidden space-y-5">
+          <div class="flex items-center justify-between gap-3">
+            <div>
+              <h2 class="font-display text-xl font-extrabold text-ink">
+                Recuerdos
+              </h2>
+              <p class="text-xs text-muted">
+                Álbum familiar de momentos especiales y cotidianos
+              </p>
+            </div>
+            <button
+              id="btn-new-memory"
+              type="button"
+              class="btn-primary px-4 py-2.5 text-sm inline-flex items-center gap-1.5 shrink-0"
+            >
+              <svg
+                class="w-4 h-4"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2.5"
+                viewBox="0 0 24 24"
+              >
+                <path
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  d="M12 4.5v15m7.5-7.5h-15"
+                />
+              </svg>
+              <span>Foto</span>
+            </button>
+          </div>
+
+          <!-- Buscador y filtros por momento -->
+          <div class="pastel-card p-4 space-y-3">
+            <div class="flex items-center gap-2">
+              <div class="relative flex-1">
+                <svg
+                  class="w-4 h-4 text-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  viewBox="0 0 24 24"
+                >
+                  <path
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z"
+                  />
+                </svg>
+                <input
+                  id="memories-search-input"
+                  type="search"
+                  class="pastel-input pl-10 py-2.5 text-sm"
+                  placeholder="Buscar recuerdo por título o historia…"
+                />
+              </div>
+              <span
+                id="memories-count-badge"
+                class="text-xs font-bold px-3 py-2 rounded-2xl bg-lavenderSoft text-[#5B21B6] border border-lavender/50 shrink-0"
+                >0 fotos</span
+              >
+            </div>
+
+            <div
+              id="memories-tag-filters"
+              class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5"
+            >
+              <button type="button" class="filter-chip active" data-memory-tag="all">
+                Todos
+              </button>
+              <button type="button" class="filter-chip" data-memory-tag="Hito">
+                Hito
+              </button>
+              <button type="button" class="filter-chip" data-memory-tag="Familia">
+                Familia
+              </button>
+              <button type="button" class="filter-chip" data-memory-tag="Paseo">
+                Paseo
+              </button>
+              <button type="button" class="filter-chip" data-memory-tag="Cotidiano">
+                Cotidiano
+              </button>
+              <button type="button" class="filter-chip" data-memory-tag="Gracioso">
+                Gracioso
+              </button>
+            </div>
+          </div>
+
+          <!-- Galería del álbum -->
+          <div id="memories-grid" class="grid grid-cols-2 gap-3"></div>
+
+          <!-- Botón de paginación (cuida cuota gratuita y velocidad) -->
+          <div id="memories-load-more-wrap" class="hidden text-center pt-1">
+            <button
+              id="btn-load-more-memories"
+              type="button"
+              class="btn-lavender px-5 py-2.5 text-xs"
+            >
+              Cargar más recuerdos
+            </button>
+          </div>
+        </section>
+      </main>
+
+      <!-- ====================================================================
+           BARRA DE NAVEGACIÓN INFERIOR (5 PESTAÑAS ESTILO APP MÓVIL)
+           ==================================================================== -->
+      <nav
+        class="bottom-nav fixed bottom-0 inset-x-0 z-30 pb-safe"
+        aria-label="Navegación principal"
+      >
+        <div class="max-w-xl mx-auto px-1.5 pt-2 grid grid-cols-5 gap-0.5">
+          <button
+            type="button"
+            class="nav-item active flex flex-col items-center justify-center gap-1 py-1"
+            data-tab="appointments"
+          >
+            <span
+              class="nav-pill px-3 py-1.5 rounded-2xl flex items-center justify-center"
+            >
+              <svg
+                class="w-5 h-5"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                viewBox="0 0 24 24"
+              >
+                <path
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 012.25-2.25h13.5A2.25 2.25 0 0121 7.5v11.25m-18 0A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75m-18 0v-7.5A2.25 2.25 0 015.25 9h13.5A2.25 2.25 0 0121 11.25v7.5"
+                />
+              </svg>
+            </span>
+            <span class="text-[10px] font-bold">Citas</span>
+          </button>
+
+          <button
+            type="button"
+            class="nav-item flex flex-col items-center justify-center gap-1 py-1"
+            data-tab="growth"
+          >
+            <span
+              class="nav-pill px-3 py-1.5 rounded-2xl flex items-center justify-center"
+            >
+              <svg
+                class="w-5 h-5"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                viewBox="0 0 24 24"
+              >
+                <path
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  d="M3.75 3v11.25A2.25 2.25 0 006 16.5h2.25M3.75 3h-1.5m1.5 0h16.5m0 0h1.5m-1.5 0v11.25A2.25 2.25 0 0118 16.5h-2.25m-7.5 0h7.5m-7.5 0l-1 3m8.5-3l1 3m0 0l.5 1.5m-.5-1.5h-9.5m0 0l-.5 1.5"
+                />
+              </svg>
+            </span>
+            <span class="text-[10px] font-bold">Crecimiento</span>
+          </button>
+
+          <button
+            type="button"
+            class="nav-item flex flex-col items-center justify-center gap-1 py-1"
+            data-tab="vaccines"
+          >
+            <span
+              class="nav-pill px-3 py-1.5 rounded-2xl flex items-center justify-center"
+            >
+              <svg
+                class="w-5 h-5"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                viewBox="0 0 24 24"
+              >
+                <path
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  d="M9 12.75L11.25 15 15 9.75m-3-7.036A11.959 11.959 0 013.598 6 11.99 11.99 0 003 9.749c0 5.592 3.824 10.29 9 11.623 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.571-.598-3.751h-.152c-3.196 0-6.1-1.248-8.25-3.285z"
+                />
+              </svg>
+            </span>
+            <span class="text-[10px] font-bold">Vacunas</span>
+          </button>
+
+          <button
+            type="button"
+            class="nav-item flex flex-col items-center justify-center gap-1 py-1"
+            data-tab="evolution"
+          >
+            <span
+              class="nav-pill px-3 py-1.5 rounded-2xl flex items-center justify-center"
+            >
+              <svg
+                class="w-5 h-5"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                viewBox="0 0 24 24"
+              >
+                <path
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  d="M2.25 18L9 11.25l4.306 4.307a11.95 11.959 0 015.814-5.519l2.74-1.22m0 0l-5.94-2.28m5.94 2.28l-2.28 5.941"
+                />
+              </svg>
+            </span>
+            <span class="text-[10px] font-bold">Evolución</span>
+          </button>
+
+          <button
+            type="button"
+            class="nav-item flex flex-col items-center justify-center gap-1 py-1"
+            data-tab="memories"
+          >
+            <span
+              class="nav-pill px-3 py-1.5 rounded-2xl flex items-center justify-center"
+            >
+              <svg
+                class="w-5 h-5"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                viewBox="0 0 24 24"
+              >
+                <path
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  d="M21 8.25c0-2.485-2.099-4.5-4.688-4.5-1.935 0-3.597 1.126-4.312 2.733-.715-1.607-2.377-2.733-4.313-2.733C5.1 3.75 3 5.765 3 8.25c0 7.22 9 12 9 12s9-4.78 9-12z"
+                />
+              </svg>
+            </span>
+            <span class="text-[10px] font-bold">Recuerdos</span>
+          </button>
+        </div>
+      </nav>
+    </div>
+
+    <!-- ======================================================================
+         MODAL 1: PERFIL DEL BEBÉ Y FICHA DE EMERGENCIA
+         ====================================================================== -->
+    <div
+      id="modal-baby"
+      class="hidden fixed inset-0 z-50 modal-backdrop flex items-end sm:items-center justify-center p-0 sm:p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="modal-baby-title"
+    >
+      <div
+        class="modal-sheet w-full sm:max-w-lg bg-white rounded-t-3xl sm:rounded-3xl border border-pearl p-6 shadow-xl"
+      >
+        <div class="flex items-center justify-between mb-4">
+          <div>
+            <h3
+              id="modal-baby-title"
+              class="font-display text-lg font-extrabold text-ink"
+            >
+              Perfil y Ficha de Emergencia
+            </h3>
+            <p class="text-xs text-muted">
+              Edad automática, curvas OMS y contactos médicos en un toque
+            </p>
+          </div>
+          <button
+            type="button"
+            data-close-modal="modal-baby"
+            class="p-2 rounded-xl hover:bg-slate-100 text-muted"
+            aria-label="Cerrar"
+          >
+            ✕
+          </button>
+        </div>
+
+        <!-- Accesos rápidos de emergencia (llamada directa + datos clave) -->
+        <div id="baby-emergency-quick-view" class="hidden mb-4"></div>
+
+        <form id="form-baby" class="space-y-4">
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label
+                for="baby-name-input"
+                class="block text-xs font-bold text-ink mb-1.5"
+                >Nombre del bebé *</label
+              >
+              <input
+                id="baby-name-input"
+                type="text"
+                required
+                maxlength="40"
+                placeholder="Ej. Lucca"
+                class="pastel-input"
+              />
+            </div>
+            <div>
+              <label
+                for="baby-sex-input"
+                class="block text-xs font-bold text-ink mb-1.5"
+                >Sexo (curvas OMS)</label
+              >
+              <select id="baby-sex-input" class="pastel-input">
+                <option value="boy">Niño</option>
+                <option value="girl">Niña</option>
+              </select>
+            </div>
+          </div>
+
+          <div>
+            <label
+              for="baby-dob-input"
+              class="block text-xs font-bold text-ink mb-1.5"
+              >Fecha de nacimiento</label
+            >
+            <input id="baby-dob-input" type="date" class="pastel-input" />
+            <div
+              id="baby-age-preview"
+              class="text-xs text-muted mt-2 bg-skySoft/70 border border-skyPastel/50 rounded-xl px-3 py-2 space-y-0.5"
+            >
+              Selecciona una fecha para ver la edad actual.
+            </div>
+          </div>
+
+          <!-- Prematuridad y Edad Corregida -->
+          <div class="rounded-2xl bg-lavenderSoft/70 border border-lavender/60 p-3.5 space-y-3">
+            <label class="flex items-center justify-between gap-2 cursor-pointer">
+              <div>
+                <span class="block text-xs font-extrabold text-[#4C1D95]">
+                  Bebé prematuro (calcular edad corregida)
+                </span>
+                <span class="block text-[11px] text-muted">
+                  Muestra edad cronológica y corregida en citas, controles y curvas OMS
+                </span>
+              </div>
+              <input
+                id="baby-preterm-toggle"
+                type="checkbox"
+                class="checklist-checkbox"
+              />
+            </label>
+
+            <div id="baby-preterm-fields" class="hidden space-y-2.5 pt-1">
+              <div class="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label
+                    for="baby-gest-weeks"
+                    class="block text-[11px] font-bold text-ink mb-1"
+                    >Semanas al nacer</label
+                  >
+                  <input
+                    id="baby-gest-weeks"
+                    type="number"
+                    min="22"
+                    max="39"
+                    placeholder="Ej. 36"
+                    class="pastel-input py-2 text-sm bg-white"
+                  />
+                </div>
+                <div>
+                  <label
+                    for="baby-gest-days"
+                    class="block text-[11px] font-bold text-ink mb-1"
+                    >Días adicionales (0–6)</label
+                  >
+                  <input
+                    id="baby-gest-days"
+                    type="number"
+                    min="0"
+                    max="6"
+                    placeholder="Ej. 5"
+                    class="pastel-input py-2 text-sm bg-white"
+                  />
+                </div>
+              </div>
+              <div>
+                <label
+                  for="baby-due-date-input"
+                  class="block text-[11px] font-bold text-ink mb-1"
+                  >Fecha probable de parto (FPP)</label
+                >
+                <input
+                  id="baby-due-date-input"
+                  type="date"
+                  class="pastel-input py-2 text-sm bg-white"
+                />
+                <p class="text-[11px] text-muted mt-1">
+                  Se calcula automáticamente desde las semanas+días (40 sem = 280 días) o puedes ajustarla directo.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Datos médicos clave -->
+          <div class="rounded-2xl bg-peachSoft/60 border border-peach/60 p-3.5 space-y-3">
+            <p class="text-xs font-extrabold text-[#7C2D12]">
+              Datos médicos clave (Ficha de emergencia)
+            </p>
+            <div class="grid grid-cols-2 gap-2.5">
+              <div>
+                <label
+                  for="baby-blood-input"
+                  class="block text-[11px] font-bold text-ink mb-1"
+                  >Grupo sanguíneo</label
+                >
+                <select id="baby-blood-input" class="pastel-input py-2 text-sm">
+                  <option value="">Por confirmar</option>
+                  <option value="O+">O+</option>
+                  <option value="O-">O-</option>
+                  <option value="A+">A+</option>
+                  <option value="A-">A-</option>
+                  <option value="B+">B+</option>
+                  <option value="B-">B-</option>
+                  <option value="AB+">AB+</option>
+                  <option value="AB-">AB-</option>
+                </select>
+              </div>
+              <div>
+                <label
+                  for="baby-medid-input"
+                  class="block text-[11px] font-bold text-ink mb-1"
+                  >RUT / ID médico</label
+                >
+                <input
+                  id="baby-medid-input"
+                  type="text"
+                  placeholder="Ej. 27.123.456-7"
+                  class="pastel-input py-2 text-sm"
+                />
+              </div>
+            </div>
+            <div class="grid grid-cols-2 gap-2.5">
+              <div>
+                <label
+                  for="baby-insurance-input"
+                  class="block text-[11px] font-bold text-ink mb-1"
+                  >Previsión / Seguro</label
+                >
+                <input
+                  id="baby-insurance-input"
+                  type="text"
+                  placeholder="Ej. Fonasa / Isapre"
+                  class="pastel-input py-2 text-sm"
+                />
+              </div>
+              <div>
+                <label
+                  for="baby-allergies-input"
+                  class="block text-[11px] font-bold text-ink mb-1"
+                  >Alergias conocidas</label
+                >
+                <input
+                  id="baby-allergies-input"
+                  type="text"
+                  placeholder="Ej. Ninguna conocida"
+                  class="pastel-input py-2 text-sm"
+                />
+              </div>
+            </div>
+          </div>
+
+          <!-- Contactos médicos rápidos -->
+          <div class="rounded-2xl bg-skySoft/60 border border-skyPastel/60 p-3.5 space-y-2.5">
+            <p class="text-xs font-extrabold text-inkDark">
+              Contactos médicos rápidos (llamada en 1 toque)
+            </p>
+            <div class="grid grid-cols-2 gap-2">
+              <input
+                id="baby-ped-name"
+                type="text"
+                placeholder="Pediatra (nombre)"
+                class="pastel-input py-2 text-xs"
+              />
+              <input
+                id="baby-ped-phone"
+                type="tel"
+                placeholder="Teléfono pediatra"
+                class="pastel-input py-2 text-xs"
+              />
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <input
+                id="baby-urg-name"
+                type="text"
+                placeholder="Urgencias / Clínica"
+                class="pastel-input py-2 text-xs"
+              />
+              <input
+                id="baby-urg-phone"
+                type="tel"
+                placeholder="Teléfono urgencias"
+                class="pastel-input py-2 text-xs"
+              />
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <input
+                id="baby-other-name"
+                type="text"
+                placeholder="Terapeuta / Otro"
+                class="pastel-input py-2 text-xs"
+              />
+              <input
+                id="baby-other-phone"
+                type="tel"
+                placeholder="Teléfono contacto"
+                class="pastel-input py-2 text-xs"
+              />
+            </div>
+          </div>
+
+          <div class="flex gap-2.5 pt-2">
+            <button
+              type="button"
+              data-close-modal="modal-baby"
+              class="btn-secondary flex-1 py-3 text-sm"
+            >
+              Cancelar
+            </button>
+            <button type="submit" class="btn-primary flex-1 py-3 text-sm">
+              Guardar perfil
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- ======================================================================
+         MODAL 1B: BITÁCORA DE FIEBRE, MEDICAMENTOS Y SÍNTOMAS
+         ====================================================================== -->
+    <div
+      id="modal-health"
+      class="hidden fixed inset-0 z-50 modal-backdrop flex items-end sm:items-center justify-center p-0 sm:p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="modal-health-title"
+    >
+      <div
+        class="modal-sheet w-full sm:max-w-lg bg-white rounded-t-3xl sm:rounded-3xl border border-pearl p-6 shadow-xl"
+      >
+        <div class="flex items-center justify-between mb-4">
+          <h3
+            id="modal-health-title"
+            class="font-display text-lg font-extrabold text-ink"
+          >
+            Nuevo Registro de Salud
+          </h3>
+          <button
+            type="button"
+            data-close-modal="modal-health"
+            class="p-2 rounded-xl hover:bg-slate-100 text-muted"
+            aria-label="Cerrar"
+          >
+            ✕
+          </button>
+        </div>
+
+        <form id="form-health" class="space-y-4">
+          <input type="hidden" id="health-id" />
+
+          <div>
+            <label
+              for="health-type"
+              class="block text-xs font-bold text-ink mb-1.5"
+              >Tipo de registro *</label
+            >
+            <select id="health-type" class="pastel-input">
+              <option value="medication">💊 Medicamento / Vitamina</option>
+              <option value="fever">🌡️ Temperatura / Fiebre</option>
+              <option value="symptom">🩺 Síntoma / Observación</option>
+            </select>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label
+                for="health-date"
+                class="block text-xs font-bold text-ink mb-1.5"
+                >Fecha *</label
+              >
+              <input id="health-date" type="date" required class="pastel-input" />
+            </div>
+            <div>
+              <label
+                for="health-time"
+                class="block text-xs font-bold text-ink mb-1.5"
+                >Hora *</label
+              >
+              <input id="health-time" type="time" required class="pastel-input" />
+            </div>
+          </div>
+
+          <!-- Temperatura (destacada en Fiebre, opcional en otros) -->
+          <div id="health-temp-wrap">
+            <label
+              for="health-temp"
+              class="block text-xs font-bold text-ink mb-1.5"
+              >Temperatura (°C)</label
+            >
+            <input
+              id="health-temp"
+              type="number"
+              step="0.1"
+              min="34"
+              max="43"
+              placeholder="Ej. 37.8"
+              class="pastel-input"
+            />
+          </div>
+
+          <!-- Campos de medicamento -->
+          <div id="health-med-wrap" class="space-y-3 rounded-2xl bg-lavenderSoft/60 border border-lavender/50 p-3.5">
+            <div>
+              <label
+                for="health-med-name"
+                class="block text-xs font-bold text-ink mb-1"
+                >Medicamento / Vitamina</label
+              >
+              <input
+                id="health-med-name"
+                type="text"
+                list="health-med-suggestions"
+                placeholder="Ej. Paracetamol gotas, Vitamina D"
+                class="pastel-input py-2 text-sm bg-white"
+              />
+              <datalist id="health-med-suggestions">
+                <option value="Paracetamol gotas"></option>
+                <option value="Vitamina D"></option>
+                <option value="Hierro (gotas)"></option>
+                <option value="Suero fisiológico nasal"></option>
+                <option value="Probiótico"></option>
+                <option value="Ibuprofeno"></option>
+              </datalist>
+            </div>
+            <div class="grid grid-cols-2 gap-2.5">
+              <div>
+                <label
+                  for="health-med-dose"
+                  class="block text-[11px] font-bold text-ink mb-1"
+                  >Dosis</label
+                >
+                <input
+                  id="health-med-dose"
+                  type="text"
+                  placeholder="Ej. 12 gotas / 2.5 ml"
+                  class="pastel-input py-2 text-sm bg-white"
+                />
+              </div>
+              <div>
+                <label
+                  for="health-med-interval"
+                  class="block text-[11px] font-bold text-ink mb-1"
+                  >Próxima dosis en (hrs)</label
+                >
+                <select id="health-med-interval" class="pastel-input py-2 text-sm bg-white">
+                  <option value="">Sin recordatorio</option>
+                  <option value="4">Cada 4 horas</option>
+                  <option value="6">Cada 6 horas</option>
+                  <option value="8">Cada 8 horas</option>
+                  <option value="12">Cada 12 horas</option>
+                  <option value="24">Cada 24 horas</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <label
+              for="health-notes"
+              class="block text-xs font-bold text-ink mb-1.5"
+              >Síntomas / Notas</label
+            >
+            <textarea
+              id="health-notes"
+              rows="2"
+              placeholder="Ej. Un poco decaído, tomó bien su leche, congestión leve…"
+              class="pastel-input"
+            ></textarea>
+          </div>
+
+          <div class="flex gap-2.5 pt-2">
+            <button
+              type="button"
+              data-close-modal="modal-health"
+              class="btn-secondary flex-1 py-3 text-sm"
+            >
+              Cancelar
+            </button>
+            <button type="submit" class="btn-primary flex-1 py-3 text-sm">
+              Guardar registro
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- ======================================================================
+         MODAL 2: FORMULARIO DE CITA MÉDICA (CREAR / EDITAR + CHECKLIST)
+         ====================================================================== -->
+    <div
+      id="modal-appointment"
+      class="hidden fixed inset-0 z-50 modal-backdrop flex items-end sm:items-center justify-center p-0 sm:p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="modal-appointment-title"
+    >
+      <div
+        class="modal-sheet w-full sm:max-w-lg bg-white rounded-t-3xl sm:rounded-3xl border border-pearl p-6 shadow-xl"
+      >
+        <div class="flex items-center justify-between mb-4">
+          <h3
+            id="modal-appointment-title"
+            class="font-display text-lg font-extrabold text-ink"
+          >
+            Nueva Cita Médica
+          </h3>
+          <button
+            type="button"
+            data-close-modal="modal-appointment"
+            class="p-2 rounded-xl hover:bg-slate-100 text-muted"
+            aria-label="Cerrar"
+          >
+            ✕
+          </button>
+        </div>
+
+        <form id="form-appointment" class="space-y-4">
+          <input type="hidden" id="apt-id" />
+
+          <!-- Selector de paciente: Bebé vs Pareja -->
+          <div class="rounded-2xl bg-ivory border border-pearl p-3 space-y-2.5">
+            <label
+              for="apt-patient"
+              class="block text-xs font-bold text-ink"
+              >¿Para quién es esta cita? *</label
+            >
+            <div class="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                data-apt-patient-btn="baby"
+                class="home-subtab-btn active py-2.5 px-3 rounded-xl text-xs font-extrabold transition"
+              >
+                <span id="apt-btn-baby-label">👶 Para Mi Lucca</span>
+              </button>
+              <button
+                type="button"
+                data-apt-patient-btn="partner"
+                class="home-subtab-btn py-2.5 px-3 rounded-xl text-xs font-extrabold transition"
+              >
+                💛 Para Mi Chechi
+              </button>
+            </div>
+            <input type="hidden" id="apt-patient" value="baby" />
+
+            <div id="apt-partner-extra" class="hidden space-y-1.5 pt-1">
+              <input
+                id="apt-partner-label"
+                type="text"
+                maxlength="30"
+                placeholder="Etiqueta opcional (por defecto: Mi Chechi)"
+                class="pastel-input py-2 text-xs bg-white"
+              />
+              <p class="text-[11px] text-muted leading-snug">
+                No mostrará edad de Lucca y aparecerá en su propia sección separada dentro del PDF.
+              </p>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label
+                for="apt-date"
+                class="block text-xs font-bold text-ink mb-1.5"
+                >Fecha *</label
+              >
+              <input id="apt-date" type="date" required class="pastel-input" />
+            </div>
+            <div>
+              <label
+                for="apt-time"
+                class="block text-xs font-bold text-ink mb-1.5"
+                >Hora *</label
+              >
+              <input id="apt-time" type="time" required class="pastel-input" />
+            </div>
+          </div>
+
+          <div>
+            <label
+              for="apt-specialty"
+              class="block text-xs font-bold text-ink mb-1.5"
+              >Especialidad / Motivo *</label
+            >
+            <input
+              id="apt-specialty"
+              type="text"
+              required
+              placeholder="Ej. Control niño sano, Pediatra"
+              class="pastel-input"
+            />
+            <div id="apt-specialty-chips" class="flex flex-wrap gap-1.5 mt-2"></div>
+          </div>
+
+          <div>
+            <label
+              for="apt-location"
+              class="block text-xs font-bold text-ink mb-1.5"
+              >Lugar / Hospital (opcional)</label
+            >
+            <input
+              id="apt-location"
+              type="text"
+              placeholder="Ej. Clínica Santa María, Box 402"
+              class="pastel-input"
+            />
+          </div>
+
+          <div>
+            <label
+              for="apt-notes"
+              class="block text-xs font-bold text-ink mb-1.5"
+              >Notas previas (opcional)</label
+            >
+            <textarea
+              id="apt-notes"
+              rows="2"
+              placeholder="Síntomas, preguntas al pediatra o indicaciones…"
+              class="pastel-input"
+            ></textarea>
+          </div>
+
+          <!-- Checklist editable dentro del formulario -->
+          <div class="rounded-2xl bg-lavenderSoft/60 border border-lavender/50 p-3.5 space-y-2.5">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold text-[#4C1D95]"
+                >Checklist previo a la cita</span
+              >
+              <span class="text-[11px] text-muted">Editable</span>
+            </div>
+            <div id="apt-form-checklist" class="space-y-2"></div>
+            <div class="flex gap-2">
+              <input
+                id="apt-form-new-check"
+                type="text"
+                placeholder="Agregar duda o recordatorio…"
+                class="pastel-input py-2 text-sm bg-white"
+              />
+              <button
+                id="btn-apt-form-add-check"
+                type="button"
+                class="btn-lavender px-3.5 py-2 text-xs shrink-0"
+              >
+                + Añadir
+              </button>
+            </div>
+          </div>
+
+          <!-- Foto opcional en Cita Médica (orden, derivación, receta) -->
+          <div class="rounded-2xl bg-skySoft/60 border border-skyPastel/60 p-3.5 space-y-2.5">
+            <div>
+              <p class="text-xs font-bold text-inkDark">
+                Foto de orden médica o comprobante (opcional)
+              </p>
+              <p class="text-[11px] text-muted">
+                Se comprime automáticamente para guardarla liviana
+              </p>
+            </div>
+            <input
+              id="apt-camera-input"
+              type="file"
+              accept="image/*"
+              capture="environment"
+              class="hidden"
+            />
+            <input
+              id="apt-gallery-input"
+              type="file"
+              accept="image/*"
+              class="hidden"
+            />
+            <div class="grid grid-cols-2 gap-2">
+              <button
+                id="btn-apt-camera"
+                type="button"
+                class="btn-primary py-2 px-3 text-xs inline-flex items-center justify-center gap-1.5"
+              >
+                <span>📷 Tomar foto</span>
+              </button>
+              <button
+                id="btn-apt-gallery"
+                type="button"
+                class="btn-secondary py-2 px-3 text-xs inline-flex items-center justify-center gap-1.5"
+              >
+                <span>🖼️ Galería</span>
+              </button>
+            </div>
+            <div id="apt-photo-preview-wrap" class="hidden pt-1">
+              <div class="relative rounded-2xl overflow-hidden border border-pearl bg-white">
+                <img
+                  id="apt-photo-preview"
+                  src=""
+                  alt="Vista previa foto de cita"
+                  class="w-full max-h-48 object-contain bg-slate-50"
+                />
+                <button
+                  id="btn-remove-apt-photo"
+                  type="button"
+                  class="absolute top-2 right-2 px-2.5 py-1 rounded-xl bg-white/95 text-xs font-bold text-rose-600 shadow-sm border border-pearl"
+                >
+                  Quitar foto
+                </button>
+              </div>
+              <p id="apt-photo-meta" class="text-[11px] text-muted mt-1 text-center"></p>
+            </div>
+          </div>
+
+          <div class="flex gap-2.5 pt-2">
+            <button
+              type="button"
+              data-close-modal="modal-appointment"
+              class="btn-secondary flex-1 py-3 text-sm"
+            >
+              Cancelar
+            </button>
+            <button id="btn-save-appointment" type="submit" class="btn-primary flex-1 py-3 text-sm">
+              Guardar cita
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- ======================================================================
+         MODAL 3: FORMULARIO DE CRECIMIENTO Y CÁMARA
+         ====================================================================== -->
+    <div
+      id="modal-growth"
+      class="hidden fixed inset-0 z-50 modal-backdrop flex items-end sm:items-center justify-center p-0 sm:p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="modal-growth-title"
+    >
+      <div
+        class="modal-sheet w-full sm:max-w-lg bg-white rounded-t-3xl sm:rounded-3xl border border-pearl p-6 shadow-xl"
+      >
+        <div class="flex items-center justify-between mb-4">
+          <h3
+            id="modal-growth-title"
+            class="font-display text-lg font-extrabold text-ink"
+          >
+            Registrar Control de Crecimiento
+          </h3>
+          <button
+            type="button"
+            data-close-modal="modal-growth"
+            class="p-2 rounded-xl hover:bg-slate-100 text-muted"
+            aria-label="Cerrar"
+          >
+            ✕
+          </button>
+        </div>
+
+        <form id="form-growth" class="space-y-4">
+          <input type="hidden" id="growth-id" />
+
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label
+                for="growth-date"
+                class="block text-xs font-bold text-ink mb-1.5"
+                >Fecha *</label
+              >
+              <input
+                id="growth-date"
+                type="date"
+                required
+                class="pastel-input"
+              />
+            </div>
+            <div>
+              <label
+                for="growth-location"
+                class="block text-xs font-bold text-ink mb-1.5"
+                >Lugar (opcional)</label
+              >
+              <input
+                id="growth-location"
+                type="text"
+                placeholder="Ej. Pediatría"
+                class="pastel-input"
+              />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-3 gap-2.5">
+            <div>
+              <label
+                for="growth-weight"
+                class="block text-xs font-bold text-ink mb-1.5"
+                >Peso (kg) *</label
+              >
+              <input
+                id="growth-weight"
+                type="number"
+                step="0.01"
+                min="0.3"
+                max="60"
+                required
+                placeholder="6.45"
+                class="pastel-input"
+              />
+            </div>
+            <div>
+              <label
+                for="growth-height"
+                class="block text-xs font-bold text-ink mb-1.5"
+                >Estatura (cm) *</label
+              >
+              <input
+                id="growth-height"
+                type="number"
+                step="0.1"
+                min="25"
+                max="160"
+                required
+                placeholder="62.5"
+                class="pastel-input"
+              />
+            </div>
+            <div>
+              <label
+                for="growth-head"
+                class="block text-xs font-bold text-ink mb-1.5"
+                >P. Cef. (cm)</label
+              >
+              <input
+                id="growth-head"
+                type="number"
+                step="0.1"
+                min="20"
+                max="70"
+                placeholder="40.2"
+                class="pastel-input"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label
+              for="growth-notes"
+              class="block text-xs font-bold text-ink mb-1.5"
+              >Observaciones del médico</label
+            >
+            <textarea
+              id="growth-notes"
+              rows="3"
+              placeholder="Indicaciones, vitaminas, alimentación, hitos del desarrollo…"
+              class="pastel-input"
+            ></textarea>
+          </div>
+
+          <!-- Captura de foto con cámara + compresión cliente Canvas -->
+          <div class="rounded-2xl bg-skySoft/60 border border-skyPastel/60 p-4 space-y-3">
+            <div class="flex items-center justify-between gap-2">
+              <div>
+                <p class="text-xs font-bold text-inkDark">
+                  Foto de receta o comprobante
+                </p>
+                <p class="text-[11px] text-muted">
+                  Se comprime automáticamente (máx. 800px, JPEG 70%)
+                </p>
+              </div>
+            </div>
+
+            <!-- Input nativo de cámara requerido -->
+            <input
+              id="growth-camera-input"
+              type="file"
+              accept="image/*"
+              capture="environment"
+              class="hidden"
+            />
+            <!-- Input alternativo de galería -->
+            <input
+              id="growth-gallery-input"
+              type="file"
+              accept="image/*"
+              class="hidden"
+            />
+
+            <div class="grid grid-cols-2 gap-2">
+              <button
+                id="btn-open-camera"
+                type="button"
+                class="btn-primary py-2.5 px-3 text-xs inline-flex items-center justify-center gap-1.5"
+              >
+                <svg
+                  class="w-4 h-4"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  viewBox="0 0 24 24"
+                >
+                  <path
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    d="M6.827 6.175A2.31 2.31 0 015.186 7.23c-.38.054-.757.112-1.134.175C2.999 7.58 2.25 8.507 2.25 9.574V18a2.25 2.25 0 002.25 2.25h15A2.25 2.25 0 0021.75 18V9.574c0-1.067-.75-1.994-1.802-2.169a47.865 47.865 0 00-1.134-.175 2.31 2.31 0 01-1.64-1.055l-.822-1.316a2.192 2.192 0 00-1.736-1.039 48.774 48.774 0 00-5.232 0 2.192 2.192 0 00-1.736 1.039l-.821 1.316z"
+                  />
+                  <path
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    d="M16.5 12.75a4.5 4.5 0 11-9 0 4.5 4.5 0 019 0z"
+                  />
+                </svg>
+                <span>Tomar foto</span>
+              </button>
+
+              <button
+                id="btn-open-gallery"
+                type="button"
+                class="btn-secondary py-2.5 px-3 text-xs inline-flex items-center justify-center gap-1.5"
+              >
+                <svg
+                  class="w-4 h-4"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  viewBox="0 0 24 24"
+                >
+                  <path
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    d="M2.25 15.75l5.159-5.159a2.25 2.25 0 013.182 0l5.159 5.159m-1.5-1.5l1.409-1.409a2.25 2.25 0 013.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 001.5-1.5V6a1.5 1.5 0 00-1.5-1.5H3.75A1.5 1.5 0 002.25 6v12a1.5 1.5 0 001.5 1.5z"
+                  />
+                </svg>
+                <span>Galería</span>
+              </button>
+            </div>
+
+            <!-- Vista previa de foto comprimida -->
+            <div id="growth-photo-preview-wrap" class="hidden pt-1">
+              <div class="relative rounded-2xl overflow-hidden border border-pearl bg-white">
+                <img
+                  id="growth-photo-preview"
+                  src=""
+                  alt="Vista previa de la foto médica"
+                  class="w-full max-h-56 object-contain bg-slate-50"
+                />
+                <button
+                  id="btn-remove-growth-photo"
+                  type="button"
+                  class="absolute top-2 right-2 px-2.5 py-1 rounded-xl bg-white/95 text-xs font-bold text-rose-600 shadow-sm border border-pearl"
+                >
+                  Quitar foto
+                </button>
+              </div>
+              <p
+                id="growth-photo-meta"
+                class="text-[11px] text-muted mt-1.5 text-center"
+              ></p>
+            </div>
+          </div>
+
+          <div class="flex gap-2.5 pt-2">
+            <button
+              type="button"
+              data-close-modal="modal-growth"
+              class="btn-secondary flex-1 py-3 text-sm"
+            >
+              Cancelar
+            </button>
+            <button
+              id="btn-save-growth"
+              type="submit"
+              class="btn-primary flex-1 py-3 text-sm"
+            >
+              Guardar control
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- ======================================================================
+         MODAL 4: FORMULARIO DE VACUNAS
+         ====================================================================== -->
+    <div
+      id="modal-vaccine"
+      class="hidden fixed inset-0 z-50 modal-backdrop flex items-end sm:items-center justify-center p-0 sm:p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="modal-vaccine-title"
+    >
+      <div
+        class="modal-sheet w-full sm:max-w-lg bg-white rounded-t-3xl sm:rounded-3xl border border-pearl p-6 shadow-xl"
+      >
+        <div class="flex items-center justify-between mb-4">
+          <h3
+            id="modal-vaccine-title"
+            class="font-display text-lg font-extrabold text-ink"
+          >
+            Nueva Vacuna
+          </h3>
+          <button
+            type="button"
+            data-close-modal="modal-vaccine"
+            class="p-2 rounded-xl hover:bg-slate-100 text-muted"
+            aria-label="Cerrar"
+          >
+            ✕
+          </button>
+        </div>
+
+        <form id="form-vaccine" class="space-y-4">
+          <input type="hidden" id="vac-id" />
+
+          <div>
+            <label
+              for="vac-name"
+              class="block text-xs font-bold text-ink mb-1.5"
+              >Nombre de la vacuna *</label
+            >
+            <input
+              id="vac-name"
+              type="text"
+              required
+              list="vaccine-suggestions"
+              placeholder="Ej. Hexavalente, Neumocócica, Tres Vírica"
+              class="pastel-input"
+            />
+            <datalist id="vaccine-suggestions">
+              <option value="BCG"></option>
+              <option value="Hepatitis B"></option>
+              <option value="Hexavalente"></option>
+              <option value="Neumocócica Conjugada"></option>
+              <option value="Rotavirus"></option>
+              <option value="Meningocócica B"></option>
+              <option value="Meningocócica ACWY"></option>
+              <option value="Tres Vírica (SRP)"></option>
+              <option value="Varicela"></option>
+              <option value="Hepatitis A"></option>
+              <option value="Influenza"></option>
+            </datalist>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label
+                for="vac-age"
+                class="block text-xs font-bold text-ink mb-1.5"
+                >Edad sugerida *</label
+              >
+              <input
+                id="vac-age"
+                type="text"
+                required
+                list="vaccine-age-suggestions"
+                placeholder="Ej. 2 meses"
+                class="pastel-input"
+              />
+              <datalist id="vaccine-age-suggestions">
+                <option value="Recién nacido"></option>
+                <option value="2 meses"></option>
+                <option value="4 meses"></option>
+                <option value="6 meses"></option>
+                <option value="12 meses"></option>
+                <option value="18 meses"></option>
+                <option value="36 meses"></option>
+              </datalist>
+            </div>
+            <div>
+              <label
+                for="vac-status"
+                class="block text-xs font-bold text-ink mb-1.5"
+                >Estado *</label
+              >
+              <select id="vac-status" class="pastel-input">
+                <option value="pending">Pendiente / Programada</option>
+                <option value="applied">Aplicada</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label
+                for="vac-date"
+                class="block text-xs font-bold text-ink mb-1.5"
+                >Fecha programada / aplicación *</label
+              >
+              <input id="vac-date" type="date" required class="pastel-input" />
+            </div>
+            <div>
+              <label
+                for="vac-location"
+                class="block text-xs font-bold text-ink mb-1.5"
+                >Centro de salud (opcional)</label
+              >
+              <input
+                id="vac-location"
+                type="text"
+                placeholder="Ej. Vacunatorio CESFAM"
+                class="pastel-input"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label
+              for="vac-notes"
+              class="block text-xs font-bold text-ink mb-1.5"
+              >Lote / Observaciones (opcional)</label
+            >
+            <textarea
+              id="vac-notes"
+              rows="2"
+              placeholder="Número de lote, reacción leve o indicaciones…"
+              class="pastel-input"
+            ></textarea>
+          </div>
+
+          <!-- Foto opcional en Vacuna (carné, sticker de lote) -->
+          <div class="rounded-2xl bg-mintSoft/80 border border-mint/70 p-3.5 space-y-2.5">
+            <div>
+              <p class="text-xs font-bold text-ink">
+                Foto de carné o etiqueta de vacuna (opcional)
+              </p>
+              <p class="text-[11px] text-muted">
+                Guarda el respaldo visual del lote o registro de vacunación
+              </p>
+            </div>
+            <input
+              id="vac-camera-input"
+              type="file"
+              accept="image/*"
+              capture="environment"
+              class="hidden"
+            />
+            <input
+              id="vac-gallery-input"
+              type="file"
+              accept="image/*"
+              class="hidden"
+            />
+            <div class="grid grid-cols-2 gap-2">
+              <button
+                id="btn-vac-camera"
+                type="button"
+                class="btn-primary py-2 px-3 text-xs inline-flex items-center justify-center gap-1.5"
+              >
+                <span>📷 Tomar foto</span>
+              </button>
+              <button
+                id="btn-vac-gallery"
+                type="button"
+                class="btn-secondary py-2 px-3 text-xs inline-flex items-center justify-center gap-1.5"
+              >
+                <span>🖼️ Galería</span>
+              </button>
+            </div>
+            <div id="vac-photo-preview-wrap" class="hidden pt-1">
+              <div class="relative rounded-2xl overflow-hidden border border-pearl bg-white">
+                <img
+                  id="vac-photo-preview"
+                  src=""
+                  alt="Vista previa foto de vacuna"
+                  class="w-full max-h-48 object-contain bg-slate-50"
+                />
+                <button
+                  id="btn-remove-vac-photo"
+                  type="button"
+                  class="absolute top-2 right-2 px-2.5 py-1 rounded-xl bg-white/95 text-xs font-bold text-rose-600 shadow-sm border border-pearl"
+                >
+                  Quitar foto
+                </button>
+              </div>
+              <p id="vac-photo-meta" class="text-[11px] text-muted mt-1 text-center"></p>
+            </div>
+          </div>
+
+          <div class="flex gap-2.5 pt-2">
+            <button
+              type="button"
+              data-close-modal="modal-vaccine"
+              class="btn-secondary flex-1 py-3 text-sm"
+            >
+              Cancelar
+            </button>
+            <button id="btn-save-vaccine" type="submit" class="btn-primary flex-1 py-3 text-sm">
+              Guardar vacuna
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- ======================================================================
+         MODAL 5: VISOR DE FOTO EN GRANDE (LIGHTBOX)
+         ====================================================================== -->
+    <div
+      id="modal-photo"
+      class="hidden fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-4"
+      role="dialog"
+      aria-modal="true"
+    >
+      <div
+        class="modal-sheet w-full max-w-lg bg-white rounded-3xl border border-pearl overflow-hidden shadow-2xl"
+      >
+        <div
+          class="flex items-center justify-between px-5 py-3.5 border-b border-pearl"
+        >
+          <div>
+            <p id="photo-modal-title" class="text-sm font-bold text-ink">
+              Foto del control
+            </p>
+            <p id="photo-modal-subtitle" class="text-xs text-muted"></p>
+          </div>
+          <button
+            type="button"
+            data-close-modal="modal-photo"
+            class="p-2 rounded-xl hover:bg-slate-100 text-muted"
+            aria-label="Cerrar"
+          >
+            ✕
+          </button>
+        </div>
+        <div class="bg-slate-50 p-3 flex items-center justify-center">
+          <img
+            id="photo-modal-img"
+            src=""
+            alt="Foto guardada en LuccApp"
+            class="max-h-[65dvh] w-auto rounded-2xl object-contain"
+          />
+        </div>
+        <p
+          id="photo-modal-note"
+          class="hidden px-5 py-3 text-xs text-ink leading-relaxed border-t border-pearl bg-ivory"
+        ></p>
+        <div class="px-5 py-3 flex justify-end gap-2 border-t border-pearl">
+          <a
+            id="photo-modal-download"
+            href="#"
+            download="luccapp-foto.jpg"
+            class="btn-secondary px-4 py-2 text-xs"
+            >Descargar imagen</a
+          >
+          <button
+            type="button"
+            data-close-modal="modal-photo"
+            class="btn-primary px-4 py-2 text-xs"
+          >
+            Cerrar
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ======================================================================
+         MODAL 5B: FORMULARIO DE RECUERDO (ÁLBUM FAMILIAR)
+         ====================================================================== -->
+    <div
+      id="modal-memory"
+      class="hidden fixed inset-0 z-50 modal-backdrop flex items-end sm:items-center justify-center p-0 sm:p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="modal-memory-title"
+    >
+      <div
+        class="modal-sheet w-full sm:max-w-lg bg-white rounded-t-3xl sm:rounded-3xl border border-pearl p-6 shadow-xl"
+      >
+        <div class="flex items-center justify-between mb-4">
+          <h3
+            id="modal-memory-title"
+            class="font-display text-lg font-extrabold text-ink"
+          >
+            Nuevo Recuerdo Familiar
+          </h3>
+          <button
+            type="button"
+            data-close-modal="modal-memory"
+            class="p-2 rounded-xl hover:bg-slate-100 text-muted"
+            aria-label="Cerrar"
+          >
+            ✕
+          </button>
+        </div>
+
+        <form id="form-memory" class="space-y-4">
+          <input type="hidden" id="memory-id" />
+
+          <!-- Foto del recuerdo (obligatoria) -->
+          <div class="rounded-2xl bg-lavenderSoft/70 border border-lavender/60 p-4 space-y-3">
+            <div>
+              <p class="text-xs font-bold text-[#4C1D95]">
+                Foto del momento *
+              </p>
+              <p class="text-[11px] text-muted">
+                Toma una foto al instante o elige una de tu galería
+              </p>
+            </div>
+            <input
+              id="memory-camera-input"
+              type="file"
+              accept="image/*"
+              capture="environment"
+              class="hidden"
+            />
+            <input
+              id="memory-gallery-input"
+              type="file"
+              accept="image/*"
+              class="hidden"
+            />
+            <div class="grid grid-cols-2 gap-2">
+              <button
+                id="btn-memory-camera"
+                type="button"
+                class="btn-primary py-2.5 px-3 text-xs inline-flex items-center justify-center gap-1.5"
+              >
+                <span>📷 Tomar foto</span>
+              </button>
+              <button
+                id="btn-memory-gallery"
+                type="button"
+                class="btn-secondary py-2.5 px-3 text-xs inline-flex items-center justify-center gap-1.5"
+              >
+                <span>🖼️ Galería</span>
+              </button>
+            </div>
+
+            <div id="memory-photo-preview-wrap" class="hidden pt-1">
+              <div class="relative rounded-2xl overflow-hidden border border-pearl bg-white">
+                <img
+                  id="memory-photo-preview"
+                  src=""
+                  alt="Vista previa del recuerdo"
+                  class="w-full max-h-60 object-contain bg-slate-50"
+                />
+                <button
+                  id="btn-remove-memory-photo"
+                  type="button"
+                  class="absolute top-2 right-2 px-2.5 py-1 rounded-xl bg-white/95 text-xs font-bold text-rose-600 shadow-sm border border-pearl"
+                >
+                  Cambiar foto
+                </button>
+              </div>
+              <p
+                id="memory-photo-meta"
+                class="text-[11px] text-muted mt-1.5 text-center"
+              ></p>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label
+                for="memory-title"
+                class="block text-xs font-bold text-ink mb-1.5"
+                >Título del momento *</label
+              >
+              <input
+                id="memory-title"
+                type="text"
+                required
+                maxlength="60"
+                placeholder="Ej. Primera sonrisa"
+                class="pastel-input"
+              />
+            </div>
+            <div>
+              <label
+                for="memory-date"
+                class="block text-xs font-bold text-ink mb-1.5"
+                >Fecha *</label
+              >
+              <input
+                id="memory-date"
+                type="date"
+                required
+                class="pastel-input"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label
+              for="memory-tag"
+              class="block text-xs font-bold text-ink mb-1.5"
+              >Categoría</label
+            >
+            <select id="memory-tag" class="pastel-input">
+              <option value="Familia">Familia</option>
+              <option value="Hito">Hito</option>
+              <option value="Paseo">Paseo</option>
+              <option value="Cotidiano">Cotidiano</option>
+              <option value="Gracioso">Gracioso</option>
+            </select>
+          </div>
+
+          <div>
+            <label
+              for="memory-note"
+              class="block text-xs font-bold text-ink mb-1.5"
+              >Historia / Nota (opcional)</label
+            >
+            <textarea
+              id="memory-note"
+              rows="2"
+              placeholder="Qué pasó en este momento especial…"
+              class="pastel-input"
+            ></textarea>
+          </div>
+
+          <div class="flex gap-2.5 pt-2">
+            <button
+              type="button"
+              data-close-modal="modal-memory"
+              class="btn-secondary flex-1 py-3 text-sm"
+            >
+              Cancelar
+            </button>
+            <button
+              id="btn-save-memory"
+              type="submit"
+              class="btn-primary flex-1 py-3 text-sm"
+            >
+              Guardar recuerdo
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- ======================================================================
+         MODAL 6: CONFIRMACIÓN DE ELIMINACIÓN
+         ====================================================================== -->
+    <div
+      id="modal-confirm"
+      class="hidden fixed inset-0 z-[60] modal-backdrop flex items-center justify-center p-4"
+      role="dialog"
+      aria-modal="true"
+    >
+      <div
+        class="modal-sheet w-full max-w-sm bg-white rounded-3xl border border-pearl p-6 shadow-xl text-center"
+      >
+        <div
+          class="w-12 h-12 rounded-2xl bg-peachSoft border border-peach/80 mx-auto mb-3 flex items-center justify-center text-xl"
+        >
+          !
+        </div>
+        <h3
+          id="confirm-title"
+          class="font-display text-lg font-extrabold text-ink"
+        >
+          ¿Eliminar registro?
+        </h3>
+        <p id="confirm-message" class="text-xs text-muted mt-1.5 leading-relaxed">
+          Esta acción no se puede deshacer.
+        </p>
+        <div class="flex gap-2.5 mt-5">
+          <button
+            type="button"
+            id="btn-confirm-cancel"
+            class="btn-secondary flex-1 py-2.5 text-sm"
+          >
+            Cancelar
+          </button>
+          <button
+            type="button"
+            id="btn-confirm-ok"
+            class="flex-1 py-2.5 text-sm font-bold rounded-2xl bg-rose-100 text-rose-800 border border-rose-200 hover:bg-rose-200 transition"
+          >
+            Eliminar
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Script principal modular ES6+ -->
+    <script type="module" src="./app.js?v=1.6.1"></script>
+  </body>
+</html>

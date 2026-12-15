@@ -1,0 +1,16 @@
+# Archivos con configuración personal y correos de la familia (NO subir a GitHub)
+firebase-config.js
+firestore.rules
+.firebaserc
+
+# Caché de Firebase CLI y dependencias
+.firebase/
+firebase-debug.log
+firestore-debug.log
+node_modules/
+
+# Archivos del sistema operativo y editores
+.DS_Store
+Thumbs.db
+.vscode/
+*.bak

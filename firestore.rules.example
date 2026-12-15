@@ -1,0 +1,19 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Reemplaza estos correos por las cuentas de Google autorizadas de la familia
+    function isAuthorizedParent() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.email in [
+          "mama@gmail.com",
+          "papa@gmail.com"
+        ];
+    }
+
+    // Espacio familiar compartido en tiempo real
+    match /families/{familyId}/{document=**} {
+      allow read, write: if isAuthorizedParent();
+    }
+  }
+}

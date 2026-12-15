@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="LuccApp">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#7DD3FC"/>
+      <stop offset="100%" stop-color="#C4B5FD"/>
+    </linearGradient>
+    <linearGradient id="heart" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#38BDF8"/>
+      <stop offset="100%" stop-color="#86EFAC"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="120" fill="url(#bg)"/>
+  <circle cx="256" cy="256" r="174" fill="#FDFCFB" fill-opacity="0.96"/>
+  <path d="M256 362 C136 286, 134 174, 206 168 C236 166, 250 188, 256 206 C262 188, 276 166, 306 168 C378 174, 376 286, 256 362 Z" fill="url(#heart)"/>
+  <circle cx="358" cy="148" r="22" fill="#FDBA74"/>
+  <circle cx="146" cy="364" r="15" fill="#86EFAC"/>
+</svg>
+
