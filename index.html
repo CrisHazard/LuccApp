@@ -89,7 +89,7 @@
     <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.4/dist/jspdf.plugin.autotable.min.js"></script>
 
-    <link rel="stylesheet" href="./styles.css?v=1.6.3" />
+    <link rel="stylesheet" href="./styles.css?v=1.7.0" />
   </head>
 
   <body class="bg-ivory text-ink antialiased selection:bg-skyPastel/40">
@@ -803,24 +803,31 @@
             </span>
           </div>
 
-          <!-- Selector Edad Corregida vs Cronológica para curvas OMS (visible si es prematuro) -->
+          <!-- Selector Edad Corregida vs Cronológica vs Comparar para curvas OMS (visible si es prematuro) -->
           <div
             id="oms-age-mode-bar"
-            class="hidden pastel-card p-1.5 grid grid-cols-2 gap-1.5"
+            class="hidden pastel-card p-1.5 grid grid-cols-3 gap-1"
           >
             <button
               type="button"
               data-oms-age-mode="corrected"
-              class="home-subtab-btn active py-2 px-3 rounded-2xl text-xs font-extrabold transition"
+              class="home-subtab-btn active py-2 px-2 rounded-2xl text-[11px] sm:text-xs font-extrabold transition"
             >
-              Edad corregida (OMS)
+              Corregida
             </button>
             <button
               type="button"
               data-oms-age-mode="chronological"
-              class="home-subtab-btn py-2 px-3 rounded-2xl text-xs font-extrabold transition"
+              class="home-subtab-btn py-2 px-2 rounded-2xl text-[11px] sm:text-xs font-extrabold transition"
             >
-              Edad cronológica
+              Cronológica
+            </button>
+            <button
+              type="button"
+              data-oms-age-mode="compare"
+              class="home-subtab-btn py-2 px-2 rounded-2xl text-[11px] sm:text-xs font-extrabold transition"
+            >
+              Comparar
             </button>
           </div>
 
@@ -834,6 +841,7 @@
                 <p id="chart-weight-percentile" class="text-xs text-muted">
                   Evolución en kilogramos (kg) · Referencia OMS
                 </p>
+                <p id="chart-weight-delta" class="hidden text-[11px] font-bold text-[#15803D] mt-0.5"></p>
               </div>
               <span
                 id="chart-weight-latest"
@@ -863,6 +871,7 @@
                 <p id="chart-height-percentile" class="text-xs text-muted">
                   Evolución en centímetros (cm) · Referencia OMS
                 </p>
+                <p id="chart-height-delta" class="hidden text-[11px] font-bold text-[#15803D] mt-0.5"></p>
               </div>
               <span
                 id="chart-height-latest"
@@ -892,6 +901,7 @@
                 <p id="chart-head-percentile" class="text-xs text-muted">
                   Evolución en centímetros (cm) · Referencia OMS
                 </p>
+                <p id="chart-head-delta" class="hidden text-[11px] font-bold text-[#15803D] mt-0.5"></p>
               </div>
               <span
                 id="chart-head-latest"
@@ -949,6 +959,14 @@
                 class="btn-lavender px-3.5 py-3 text-xs sm:text-sm inline-flex items-center justify-center gap-1.5"
               >
                 <span id="btn-copy-summary-label">📋 Copiar resumen</span>
+              </button>
+
+              <button
+                id="btn-export-evolution-pdf"
+                type="button"
+                class="btn-peach col-span-2 px-4 py-3 text-sm inline-flex items-center justify-center gap-2"
+              >
+                <span>📈 Exportar Gráficos y Comparativa PDF (% aumento)</span>
               </button>
 
               <button
@@ -2663,6 +2681,6 @@
     </div>
 
     <!-- Script principal modular ES6+ -->
-    <script type="module" src="./app.js?v=1.6.3"></script>
+    <script type="module" src="./app.js?v=1.7.0"></script>
   </body>
 </html>

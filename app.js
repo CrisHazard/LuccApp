@@ -3349,6 +3349,46 @@ async function copyQuickSummary() {
   }, 2200);
 }
 
+function computeGrowthDelta(records, getValue, decimals, unit) {
+  if (!Array.isArray(records) || records.length < 2) return null;
+  const prev = records[records.length - 2];
+  const latest = records[records.length - 1];
+  const prevVal = getValue(prev);
+  const latestVal = getValue(latest);
+  if (Number.isNaN(prevVal) || Number.isNaN(latestVal) || prevVal <= 0) return null;
+
+  const diff = latestVal - prevVal;
+  const pct = (diff / prevVal) * 100;
+  const sign = diff >= 0 ? "+" : "";
+  const d1 = parseLocalDate(prev.date);
+  const d2 = parseLocalDate(latest.date);
+  const days = d1 && d2 ? Math.max(0, Math.round((d2 - d1) / 86400000)) : null;
+
+  return {
+    diff,
+    pct,
+    isPositive: diff >= 0,
+    diffText: `${sign}${diff.toFixed(decimals)} ${unit}`,
+    pctText: `${sign}${pct.toFixed(1)}%`,
+    days,
+    summaryText: `${sign}${diff.toFixed(decimals)} ${unit} (${sign}${pct.toFixed(1)}%)${
+      days !== null ? ` en ${days} ${days === 1 ? "día" : "días"}` : ""
+    } vs. control anterior`,
+  };
+}
+
+function updateDeltaLabel(elId, deltaObj) {
+  const el = document.getElementById(elId);
+  if (!el) return;
+  if (!deltaObj) {
+    el.classList.add("hidden");
+    el.textContent = "";
+    return;
+  }
+  el.textContent = `Aumento: ${deltaObj.summaryText}`;
+  el.classList.remove("hidden");
+}
+
 function renderEvolution() {
   const summaryEl = document.getElementById("quick-summary-preview");
   if (summaryEl) {
@@ -3357,6 +3397,7 @@ function renderEvolution() {
 
   const effectiveDue = getEffectiveDueDate();
   const isUsingCorrected = Boolean(effectiveDue && state.omsAgeMode === "corrected");
+  const isComparing = Boolean(effectiveDue && state.omsAgeMode === "compare");
   const ageModeBar = document.getElementById("oms-age-mode-bar");
   if (ageModeBar) {
     ageModeBar.classList.toggle("hidden", !effectiveDue);
@@ -3367,9 +3408,14 @@ function renderEvolution() {
 
   const sexPill = document.getElementById("oms-sex-pill");
   if (sexPill) {
+    const suffix = isComparing
+      ? " · Comp."
+      : isUsingCorrected
+      ? " · Corr."
+      : "";
     sexPill.textContent = `${
       state.babyProfile.sex === "girl" ? "OMS Niña" : "OMS Niño"
-    }${isUsingCorrected ? " · Corr." : ""}`;
+    }${suffix}`;
   }
 
   const asc = getSortedMeasurements("asc");
@@ -3392,31 +3438,56 @@ function renderEvolution() {
     ? `${Number(latestHead.headCircumference).toFixed(1)} cm`
     : "--";
 
-  const latestAgeM = latest ? getEffectiveAgeMonthsForOMS(latest.date) : null;
-  const latestHeadAgeM = latestHead
-    ? getEffectiveAgeMonthsForOMS(latestHead.date)
-    : null;
+  // Variación % respecto al control anterior en cada gráfico
+  updateDeltaLabel(
+    "chart-weight-delta",
+    computeGrowthDelta(asc, (r) => Number(r.weight), 2, "kg")
+  );
+  updateDeltaLabel(
+    "chart-height-delta",
+    computeGrowthDelta(asc, (r) => Number(r.height), 1, "cm")
+  );
+  updateDeltaLabel(
+    "chart-head-delta",
+    computeGrowthDelta(headRecords, (r) => Number(r.headCircumference), 1, "cm")
+  );
 
-  const wPct = latest
-    ? estimateOMSRange("weight", Number(latest.weight), latestAgeM)
-    : "";
-  const hPct = latest
-    ? estimateOMSRange("height", Number(latest.height), latestAgeM)
-    : "";
-  const hcPct = latestHead
-    ? estimateOMSRange("head", Number(latestHead.headCircumference), latestHeadAgeM)
-    : "";
+  const buildMetricSubtitle = (metricKey, record, val, defaultLabel) => {
+    if (!record || !state.babyProfile.birthDate) return defaultLabel;
+    if (isComparing && effectiveDue) {
+      const mCorr = calculateExactAgeMonths(effectiveDue, record.date);
+      const mCron = calculateExactAgeMonths(state.babyProfile.birthDate, record.date);
+      const pCorr = estimateOMSRange(metricKey, val, mCorr) || "—";
+      const pCron = estimateOMSRange(metricKey, val, mCron) || "—";
+      return `Corr.: ${pCorr}  |  Cron.: ${pCron}`;
+    }
+    const ageM = getEffectiveAgeMonthsForOMS(record.date);
+    const pct = estimateOMSRange(metricKey, val, ageM);
+    const modeNote = isUsingCorrected ? " (edad corregida)" : "";
+    return pct ? `Último control: ${pct}${modeNote}` : defaultLabel;
+  };
 
-  const modeNote = isUsingCorrected ? " (edad corregida)" : "";
-  document.getElementById("chart-weight-percentile").textContent = wPct
-    ? `Último control: ${wPct}${modeNote}`
-    : "Evolución en kilogramos (kg) · Referencia OMS";
-  document.getElementById("chart-height-percentile").textContent = hPct
-    ? `Último control: ${hPct}${modeNote}`
-    : "Evolución en centímetros (cm) · Referencia OMS";
-  document.getElementById("chart-head-percentile").textContent = hcPct
-    ? `Último control: ${hcPct}${modeNote}`
-    : "Evolución en centímetros (cm) · Referencia OMS";
+  document.getElementById("chart-weight-percentile").textContent =
+    buildMetricSubtitle(
+      "weight",
+      latest,
+      latest ? Number(latest.weight) : 0,
+      "Evolución en kilogramos (kg) · Referencia OMS"
+    );
+  document.getElementById("chart-height-percentile").textContent =
+    buildMetricSubtitle(
+      "height",
+      latest,
+      latest ? Number(latest.height) : 0,
+      "Evolución en centímetros (cm) · Referencia OMS"
+    );
+  document.getElementById("chart-head-percentile").textContent =
+    buildMetricSubtitle(
+      "head",
+      latestHead,
+      latestHead ? Number(latestHead.headCircumference) : 0,
+      "Evolución en centímetros (cm) · Referencia OMS"
+    );
 
   renderEvolutionMetricChart({
     key: "weight",
@@ -3453,6 +3524,28 @@ function renderEvolution() {
     strokeColor: "#34D399",
     fillColor: "rgba(134, 239, 172, 0.24)",
   });
+}
+
+function buildChartPointSeries(records, getValue, baseDateISO) {
+  return records
+    .map((r) => {
+      const m = baseDateISO ? calculateExactAgeMonths(baseDateISO, r.date) : null;
+      const ageObj = state.babyProfile.birthDate
+        ? calculateBabyAge(state.babyProfile.birthDate, r.date)
+        : null;
+      const corrObj = calculateCorrectedAge(r.date);
+      return {
+        x: m,
+        y: getValue(r),
+        dateLabel: formatDateES(r.date, { day: "numeric", month: "short" }),
+        ageText: corrObj?.valid
+          ? `Cron: ${ageObj?.text || "—"} | Corr: ${corrObj.text}`
+          : ageObj?.valid
+          ? ageObj.text
+          : "",
+      };
+    })
+    .filter((pt) => !baseDateISO || (pt.x !== null && pt.x >= 0));
 }
 
 function renderEvolutionMetricChart({
@@ -3505,116 +3598,131 @@ function renderEvolutionMetricChart({
 
   const hasDOB = Boolean(state.babyProfile.birthDate);
   const effectiveDue = getEffectiveDueDate();
+  const isComparing = Boolean(effectiveDue && state.omsAgeMode === "compare");
   const isUsingCorrected = Boolean(effectiveDue && state.omsAgeMode === "corrected");
-  const babyPoints = records
-    .map((r) => {
-      const m = hasDOB ? getEffectiveAgeMonthsForOMS(r.date) : null;
-      const ageObj = hasDOB
-        ? calculateBabyAge(state.babyProfile.birthDate, r.date)
-        : null;
-      const corrObj = hasDOB ? calculateCorrectedAge(r.date) : null;
-      return {
-        x: m,
-        y: getValue(r),
-        dateLabel: formatDateES(r.date, { day: "numeric", month: "short" }),
-        ageText: corrObj?.valid
-          ? `Cron: ${ageObj?.text || "—"} | Corr: ${corrObj.text}`
-          : ageObj?.valid
-          ? ageObj.text
-          : "",
-      };
-    })
-    .filter((pt) => !hasDOB || (pt.x !== null && pt.x >= 0));
 
+  const primaryPoints = hasDOB
+    ? buildChartPointSeries(
+        records,
+        getValue,
+        isUsingCorrected || isComparing ? effectiveDue : state.babyProfile.birthDate
+      )
+    : [];
+  const chronoPoints =
+    hasDOB && isComparing
+      ? buildChartPointSeries(records, getValue, state.babyProfile.birthDate)
+      : [];
+
+  const allAgePoints = [...primaryPoints, ...chronoPoints];
   const ctx = canvas.getContext("2d");
 
-  // Si hay fecha de nacimiento y edades <= 24m, graficar con curvas OMS (eje X lineal en meses)
   const useOMS =
-    hasDOB && babyPoints.length > 0 && babyPoints.every((p) => p.x <= 24);
+    hasDOB && allAgePoints.length > 0 && allAgePoints.every((p) => p.x <= 24);
 
   if (useOMS) {
     const sex = state.babyProfile.sex === "girl" ? "girl" : "boy";
     const table = WHO_STANDARDS[sex][metricKey];
-    const maxBabyM = Math.max(...babyPoints.map((p) => p.x), 0);
+    const maxBabyM = Math.max(...allAgePoints.map((p) => p.x), 0);
     const maxAxisM = Math.min(24, Math.max(6, Math.ceil(maxBabyM + 2)));
 
     const toWHOSeries = (arr) =>
       WHO_MONTHS.map((m, i) => ({ x: m, y: arr[i] }));
 
     const babyName = state.babyProfile.name || "Bebé";
+    const primaryLabel = isComparing ? "Edad corregida" : babyName;
+    const chronoLabel = "Edad cronológica";
+
+    const datasets = [
+      {
+        label: "P3 OMS",
+        data: toWHOSeries(table.p3),
+        borderColor: omsOuterColor,
+        borderWidth: 1,
+        borderDash: [4, 4],
+        pointRadius: 0,
+        pointHitRadius: 0,
+        tension: 0.4,
+        fill: false,
+      },
+      {
+        label: "P15 OMS",
+        data: toWHOSeries(table.p15),
+        borderColor: "transparent",
+        pointRadius: 0,
+        pointHitRadius: 0,
+        tension: 0.4,
+        fill: false,
+      },
+      {
+        label: "P85 OMS",
+        data: toWHOSeries(table.p85),
+        borderColor: "transparent",
+        backgroundColor: omsBandFill,
+        pointRadius: 0,
+        pointHitRadius: 0,
+        tension: 0.4,
+        fill: "-1",
+      },
+      {
+        label: "P50 OMS",
+        data: toWHOSeries(table.p50),
+        borderColor: omsMedianColor,
+        borderWidth: 1.3,
+        borderDash: [6, 4],
+        pointRadius: 0,
+        pointHitRadius: 0,
+        tension: 0.4,
+        fill: false,
+      },
+      {
+        label: "P97 OMS",
+        data: toWHOSeries(table.p97),
+        borderColor: omsOuterColor,
+        borderWidth: 1,
+        borderDash: [4, 4],
+        pointRadius: 0,
+        pointHitRadius: 0,
+        tension: 0.4,
+        fill: false,
+      },
+      {
+        label: primaryLabel,
+        data: primaryPoints,
+        borderColor: strokeColor,
+        backgroundColor: fillColor,
+        borderWidth: 3,
+        tension: 0.35,
+        fill: false,
+        pointBackgroundColor: pointBg,
+        pointBorderColor: strokeColor,
+        pointBorderWidth: 2.5,
+        pointRadius: 5.5,
+        pointHoverRadius: 7.5,
+      },
+    ];
+
+    if (isComparing && chronoPoints.length > 0) {
+      datasets.push({
+        label: chronoLabel,
+        data: chronoPoints,
+        borderColor: "#FB923C",
+        backgroundColor: "rgba(251, 146, 60, 0.16)",
+        borderWidth: 2.5,
+        borderDash: [6, 4],
+        tension: 0.35,
+        fill: false,
+        pointStyle: "rectRot",
+        pointBackgroundColor: pointBg,
+        pointBorderColor: "#FB923C",
+        pointBorderWidth: 2.2,
+        pointRadius: 5.5,
+        pointHoverRadius: 7.5,
+      });
+    }
 
     state.charts[key] = new window.Chart(ctx, {
       type: "line",
-      data: {
-        datasets: [
-          {
-            label: "P3 OMS",
-            data: toWHOSeries(table.p3),
-            borderColor: omsOuterColor,
-            borderWidth: 1,
-            borderDash: [4, 4],
-            pointRadius: 0,
-            pointHitRadius: 0,
-            tension: 0.4,
-            fill: false,
-          },
-          {
-            label: "P15 OMS",
-            data: toWHOSeries(table.p15),
-            borderColor: "transparent",
-            pointRadius: 0,
-            pointHitRadius: 0,
-            tension: 0.4,
-            fill: false,
-          },
-          {
-            label: "P85 OMS",
-            data: toWHOSeries(table.p85),
-            borderColor: "transparent",
-            backgroundColor: omsBandFill,
-            pointRadius: 0,
-            pointHitRadius: 0,
-            tension: 0.4,
-            fill: "-1",
-          },
-          {
-            label: "P50 OMS",
-            data: toWHOSeries(table.p50),
-            borderColor: omsMedianColor,
-            borderWidth: 1.3,
-            borderDash: [6, 4],
-            pointRadius: 0,
-            pointHitRadius: 0,
-            tension: 0.4,
-            fill: false,
-          },
-          {
-            label: "P97 OMS",
-            data: toWHOSeries(table.p97),
-            borderColor: omsOuterColor,
-            borderWidth: 1,
-            borderDash: [4, 4],
-            pointRadius: 0,
-            pointHitRadius: 0,
-            tension: 0.4,
-            fill: false,
-          },
-          {
-            label: babyName,
-            data: babyPoints,
-            borderColor: strokeColor,
-            backgroundColor: fillColor,
-            borderWidth: 3,
-            tension: 0.35,
-            fill: false,
-            pointBackgroundColor: pointBg,
-            pointBorderColor: strokeColor,
-            pointBorderWidth: 2.5,
-            pointRadius: 5.5,
-            pointHoverRadius: 7.5,
-          },
-        ],
-      },
+      data: { datasets },
       options: {
         responsive: true,
         maintainAspectRatio: false,
@@ -3627,7 +3735,8 @@ function renderEvolutionMetricChart({
               boxWidth: 12,
               font: { family: "Plus Jakarta Sans", size: 10, weight: "600" },
               filter: (item) =>
-                item.text === babyName ||
+                item.text === primaryLabel ||
+                item.text === chronoLabel ||
                 item.text === "P50 OMS" ||
                 item.text === "P3 OMS",
             },
@@ -3639,7 +3748,9 @@ function renderEvolutionMetricChart({
             padding: 10,
             cornerRadius: 12,
             displayColors: false,
-            filter: (item) => item.dataset.label === babyName,
+            filter: (item) =>
+              item.dataset.label === primaryLabel ||
+              item.dataset.label === chronoLabel,
             callbacks: {
               title: (items) => {
                 const raw = items[0]?.raw;
@@ -3651,9 +3762,10 @@ function renderEvolutionMetricChart({
               label: (item) => {
                 const raw = item.raw;
                 const pct = estimateOMSRange(metricKey, raw.y, raw.x);
+                const prefix = isComparing ? `${item.dataset.label}: ` : "";
                 return pct
-                  ? `${raw.y} ${unit} (${pct})`
-                  : `${raw.y} ${unit}`;
+                  ? `${prefix}${raw.y} ${unit} (${pct})`
+                  : `${prefix}${raw.y} ${unit}`;
               },
             },
           },
@@ -3745,6 +3857,615 @@ function renderEvolutionMetricChart({
       },
     },
   });
+}
+
+function renderOffscreenComparisonChartPNG({
+  metricKey,
+  records,
+  getValue,
+  unit,
+  primaryColor,
+}) {
+  if (typeof window.Chart === "undefined" || records.length === 0) return null;
+
+  const canvas = document.createElement("canvas");
+  canvas.width = 1040;
+  canvas.height = 430;
+  const ctx = canvas.getContext("2d");
+
+  const hasDOB = Boolean(state.babyProfile.birthDate);
+  const effectiveDue = getEffectiveDueDate();
+  const hasPreterm = Boolean(effectiveDue);
+
+  const chronoPoints = hasDOB
+    ? buildChartPointSeries(records, getValue, state.babyProfile.birthDate)
+    : [];
+  const corrPoints =
+    hasDOB && hasPreterm
+      ? buildChartPointSeries(records, getValue, effectiveDue)
+      : [];
+
+  const allAgePoints = [...chronoPoints, ...corrPoints];
+  const useOMS =
+    hasDOB && allAgePoints.length > 0 && allAgePoints.every((p) => p.x <= 24);
+
+  const whiteBgPlugin = {
+    id: "pdfWhiteBg",
+    beforeDraw: (chart) => {
+      const { ctx: c, width, height } = chart;
+      c.save();
+      c.fillStyle = "#FFFFFF";
+      c.fillRect(0, 0, width, height);
+      c.restore();
+    },
+  };
+
+  let chartConfig;
+  if (useOMS) {
+    const sex = state.babyProfile.sex === "girl" ? "girl" : "boy";
+    const table = WHO_STANDARDS[sex][metricKey];
+    const maxBabyM = Math.max(...allAgePoints.map((p) => p.x), 0);
+    const maxAxisM = Math.min(24, Math.max(6, Math.ceil(maxBabyM + 2)));
+    const toWHOSeries = (arr) =>
+      WHO_MONTHS.map((m, i) => ({ x: m, y: arr[i] }));
+
+    const datasets = [
+      {
+        label: "P3 / P97 OMS",
+        data: toWHOSeries(table.p3),
+        borderColor: "rgba(148, 163, 184, 0.7)",
+        borderWidth: 1.5,
+        borderDash: [6, 6],
+        pointRadius: 0,
+        tension: 0.4,
+        fill: false,
+      },
+      {
+        label: "P15 OMS",
+        data: toWHOSeries(table.p15),
+        borderColor: "transparent",
+        pointRadius: 0,
+        tension: 0.4,
+        fill: false,
+      },
+      {
+        label: "P85 OMS",
+        data: toWHOSeries(table.p85),
+        borderColor: "transparent",
+        backgroundColor: "rgba(148, 163, 184, 0.14)",
+        pointRadius: 0,
+        tension: 0.4,
+        fill: "-1",
+      },
+      {
+        label: "P50 OMS (mediana)",
+        data: toWHOSeries(table.p50),
+        borderColor: "rgba(100, 116, 139, 0.78)",
+        borderWidth: 2,
+        borderDash: [9, 5],
+        pointRadius: 0,
+        tension: 0.4,
+        fill: false,
+      },
+      {
+        label: "P97 OMS",
+        data: toWHOSeries(table.p97),
+        borderColor: "rgba(148, 163, 184, 0.7)",
+        borderWidth: 1.5,
+        borderDash: [6, 6],
+        pointRadius: 0,
+        tension: 0.4,
+        fill: false,
+      },
+    ];
+
+    if (hasPreterm && corrPoints.length > 0) {
+      datasets.push({
+        label: "Edad Corregida",
+        data: corrPoints,
+        borderColor: primaryColor,
+        backgroundColor: primaryColor,
+        borderWidth: 4,
+        tension: 0.35,
+        fill: false,
+        pointBackgroundColor: "#FFFFFF",
+        pointBorderColor: primaryColor,
+        pointBorderWidth: 3.5,
+        pointRadius: 7.5,
+      });
+    }
+
+    datasets.push({
+      label: "Edad Cronológica",
+      data: chronoPoints,
+      borderColor: hasPreterm ? "#EA580C" : primaryColor,
+      backgroundColor: hasPreterm ? "#EA580C" : primaryColor,
+      borderWidth: hasPreterm ? 3.5 : 4,
+      borderDash: hasPreterm ? [10, 6] : [],
+      tension: 0.35,
+      fill: false,
+      pointStyle: hasPreterm ? "rectRot" : "circle",
+      pointBackgroundColor: "#FFFFFF",
+      pointBorderColor: hasPreterm ? "#EA580C" : primaryColor,
+      pointBorderWidth: 3,
+      pointRadius: 7.5,
+    });
+
+    chartConfig = {
+      type: "line",
+      data: { datasets },
+      plugins: [whiteBgPlugin],
+      options: {
+        responsive: false,
+        animation: false,
+        layout: { padding: { top: 14, right: 24, bottom: 10, left: 12 } },
+        plugins: {
+          legend: {
+            display: true,
+            position: "bottom",
+            labels: {
+              color: "#334155",
+              boxWidth: 18,
+              padding: 16,
+              font: { family: "Helvetica, Arial, sans-serif", size: 15, weight: "bold" },
+              filter: (item) =>
+                item.text === "Edad Corregida" ||
+                item.text === "Edad Cronológica" ||
+                item.text === "P50 OMS (mediana)" ||
+                item.text === "P3 / P97 OMS",
+            },
+          },
+        },
+        scales: {
+          x: {
+            type: "linear",
+            min: 0,
+            max: maxAxisM,
+            title: {
+              display: true,
+              text: "Edad en meses",
+              color: "#475569",
+              font: { size: 14, weight: "bold" },
+            },
+            grid: { color: "#F1F5F9" },
+            ticks: {
+              stepSize: maxAxisM <= 12 ? 1 : 2,
+              color: "#475569",
+              font: { size: 14, weight: "600" },
+              callback: (v) => `${v}m`,
+            },
+          },
+          y: {
+            grid: { color: "#E2E8F0" },
+            ticks: {
+              color: "#475569",
+              font: { size: 14 },
+              callback: (v) => `${v} ${unit}`,
+            },
+          },
+        },
+      },
+    };
+  } else {
+    chartConfig = {
+      type: "line",
+      data: {
+        labels: records.map((r) =>
+          formatDateES(r.date, { day: "numeric", month: "short" })
+        ),
+        datasets: [
+          {
+            label: `Evolución (${unit})`,
+            data: records.map((r) => getValue(r)),
+            borderColor: primaryColor,
+            borderWidth: 4,
+            tension: 0.35,
+            fill: false,
+            pointBackgroundColor: "#FFFFFF",
+            pointBorderColor: primaryColor,
+            pointBorderWidth: 3.5,
+            pointRadius: 7.5,
+          },
+        ],
+      },
+      plugins: [whiteBgPlugin],
+      options: {
+        responsive: false,
+        animation: false,
+        layout: { padding: 16 },
+        plugins: {
+          legend: { display: false },
+        },
+        scales: {
+          x: { ticks: { color: "#475569", font: { size: 14 } } },
+          y: {
+            grid: { color: "#E2E8F0" },
+            ticks: {
+              color: "#475569",
+              font: { size: 14 },
+              callback: (v) => `${v} ${unit}`,
+            },
+          },
+        },
+      },
+    };
+  }
+
+  const tempChart = new window.Chart(ctx, chartConfig);
+  const dataUrl = canvas.toDataURL("image/png", 1.0);
+  tempChart.destroy();
+  return dataUrl;
+}
+
+function exportEvolutionChartsPDF() {
+  if (!window.jspdf || !window.jspdf.jsPDF || typeof window.Chart === "undefined") {
+    showToast("Las librerías de gráficos/PDF aún están cargando.", "peach");
+    return;
+  }
+
+  const asc = getSortedMeasurements("asc");
+  if (asc.length === 0) {
+    showToast(
+      "Registra al menos un control en Crecimiento para exportar los gráficos.",
+      "peach"
+    );
+    return;
+  }
+
+  const { jsPDF } = window.jspdf;
+  const docPdf = new jsPDF({ unit: "pt", format: "a4" });
+  const pageWidth = docPdf.internal.pageSize.getWidth();
+  const pageHeight = docPdf.internal.pageSize.getHeight();
+
+  const p = state.babyProfile || DEFAULT_BABY_PROFILE;
+  const babyName = p.name || "Lucca";
+  const currentAge = calculateBabyAge(p.birthDate);
+  const currentCorrected = calculateCorrectedAge();
+  const effectiveDue = getEffectiveDueDate(p);
+  const gestBadge = formatGestationBadge(p);
+  const generatedStr = new Date().toLocaleDateString("es-ES", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  });
+
+  // 1. Encabezado principal
+  const headerH = currentCorrected?.valid ? 104 : 86;
+  docPdf.setFillColor(240, 249, 255);
+  docPdf.roundedRect(36, 28, pageWidth - 72, headerH, 12, 12, "F");
+  docPdf.setDrawColor(125, 211, 252);
+  docPdf.setLineWidth(1.2);
+  docPdf.roundedRect(36, 28, pageWidth - 72, headerH, 12, 12, "S");
+
+  docPdf.setTextColor(30, 41, 59);
+  docPdf.setFont("helvetica", "bold");
+  docPdf.setFontSize(15.5);
+  docPdf.text("Informe Comparativo de Evolución y Gráficos - LuccApp", 50, 54);
+
+  docPdf.setFont("helvetica", "normal");
+  docPdf.setFontSize(9.5);
+  docPdf.setTextColor(71, 85, 105);
+  let hy = 74;
+  docPdf.text(
+    `Bebé: ${babyName} (${p.sex === "girl" ? "Niña" : "Niño"})   |   Nacimiento: ${
+      p.birthDate ? formatDateES(p.birthDate) : "No registrada"
+    }   |   Edad cronológica: ${currentAge?.valid ? currentAge.text : "—"}`,
+    50,
+    hy
+  );
+  if (currentCorrected?.valid) {
+    hy += 17;
+    docPdf.text(
+      `Prematuro (${gestBadge})   |   FPP: ${formatDateES(
+        effectiveDue
+      )}   |   Edad corregida actual: ${currentCorrected.text}`,
+      50,
+      hy
+    );
+  }
+  hy += 17;
+  docPdf.text(`Fecha de emisión: ${generatedStr}`, 50, hy);
+
+  // 2. Tarjetas resumen de aumento % respecto al control anterior
+  const headRecords = asc.filter(
+    (r) =>
+      r.headCircumference !== null &&
+      r.headCircumference !== undefined &&
+      r.headCircumference !== ""
+  );
+  const latest = asc[asc.length - 1];
+  const latestHead = headRecords[headRecords.length - 1] || null;
+
+  const wDelta = computeGrowthDelta(asc, (r) => Number(r.weight), 2, "kg");
+  const hDelta = computeGrowthDelta(asc, (r) => Number(r.height), 1, "cm");
+  const hcDelta = computeGrowthDelta(
+    headRecords,
+    (r) => Number(r.headCircumference),
+    1,
+    "cm"
+  );
+
+  const cardsY = 28 + headerH + 18;
+  const cardGap = 10;
+  const cardW = (pageWidth - 72 - cardGap * 2) / 3;
+  const cardH = 74;
+
+  const omsSummaryLine = (metricKey, rec, val) => {
+    if (!rec || !p.birthDate) return "Sin referencia OMS";
+    const mCron = calculateExactAgeMonths(p.birthDate, rec.date);
+    const pCron = estimateOMSRange(metricKey, val, mCron) || "—";
+    if (effectiveDue) {
+      const mCorr = calculateExactAgeMonths(effectiveDue, rec.date);
+      const pCorr = estimateOMSRange(metricKey, val, mCorr) || "—";
+      return `Corr: ${pCorr.replace(" OMS", "")} | Cron: ${pCron.replace(" OMS", "")}`;
+    }
+    return `OMS: ${pCron}`;
+  };
+
+  const summaryCards = [
+    {
+      title: "PESO (último)",
+      value: `${Number(latest.weight).toFixed(2)} kg`,
+      delta: wDelta ? `${wDelta.diffText} (${wDelta.pctText})` : "1er control registrado",
+      oms: omsSummaryLine("weight", latest, Number(latest.weight)),
+      bg: [240, 249, 255],
+      border: [125, 211, 252],
+      accent: [2, 132, 199],
+    },
+    {
+      title: "ESTATURA (última)",
+      value: `${Number(latest.height).toFixed(1)} cm`,
+      delta: hDelta ? `${hDelta.diffText} (${hDelta.pctText})` : "1er control registrado",
+      oms: omsSummaryLine("height", latest, Number(latest.height)),
+      bg: [245, 243, 255],
+      border: [196, 181, 253],
+      accent: [109, 40, 217],
+    },
+    {
+      title: "P. CEFÁLICO (último)",
+      value: latestHead ? `${Number(latestHead.headCircumference).toFixed(1)} cm` : "—",
+      delta: hcDelta
+        ? `${hcDelta.diffText} (${hcDelta.pctText})`
+        : latestHead
+        ? "1er control registrado"
+        : "Sin datos",
+      oms: latestHead
+        ? omsSummaryLine("head", latestHead, Number(latestHead.headCircumference))
+        : "—",
+      bg: [240, 253, 244],
+      border: [134, 239, 172],
+      accent: [21, 128, 61],
+    },
+  ];
+
+  summaryCards.forEach((c, idx) => {
+    const x = 36 + idx * (cardW + cardGap);
+    docPdf.setFillColor(...c.bg);
+    docPdf.roundedRect(x, cardsY, cardW, cardH, 10, 10, "F");
+    docPdf.setDrawColor(...c.border);
+    docPdf.setLineWidth(1);
+    docPdf.roundedRect(x, cardsY, cardW, cardH, 10, 10, "S");
+
+    docPdf.setFont("helvetica", "bold");
+    docPdf.setFontSize(7.5);
+    docPdf.setTextColor(100, 116, 139);
+    docPdf.text(c.title, x + 10, cardsY + 16);
+
+    docPdf.setFontSize(13.5);
+    docPdf.setTextColor(30, 41, 59);
+    docPdf.text(c.value, x + 10, cardsY + 34);
+
+    docPdf.setFontSize(8.5);
+    docPdf.setTextColor(...c.accent);
+    docPdf.text(c.delta, x + 10, cardsY + 50);
+
+    docPdf.setFont("helvetica", "normal");
+    docPdf.setFontSize(7.5);
+    docPdf.setTextColor(71, 85, 105);
+    docPdf.text(c.oms, x + 10, cardsY + 64);
+  });
+
+  // 3. Tabla comparativa de variación % y percentiles OMS (Corregida vs Cronológica)
+  let cursorY = cardsY + cardH + 24;
+  docPdf.setFont("helvetica", "bold");
+  docPdf.setFontSize(11.5);
+  docPdf.setTextColor(30, 41, 59);
+  docPdf.text(
+    "1. Comparativa de Controles: Edad Cronológica vs. Corregida y % de Aumento",
+    36,
+    cursorY
+  );
+
+  const fmtCellWithDelta = (currVal, prevVal, dec, unit) => {
+    const base = `${currVal.toFixed(dec)} ${unit}`;
+    if (prevVal === null || prevVal === undefined || prevVal <= 0) return base;
+    const diff = currVal - prevVal;
+    const pct = (diff / prevVal) * 100;
+    const sign = diff >= 0 ? "+" : "";
+    return `${base}\n(${sign}${diff.toFixed(dec)} | ${sign}${pct.toFixed(1)}%)`;
+  };
+
+  let lastPrevHead = null;
+  const compRows = asc.map((r, i) => {
+    const prev = i > 0 ? asc[i - 1] : null;
+    const age = calculateBabyAge(p.birthDate, r.date);
+    const corr = calculateCorrectedAge(r.date, p);
+    const mCron = calculateExactAgeMonths(p.birthDate, r.date);
+    const mCorr = effectiveDue ? calculateExactAgeMonths(effectiveDue, r.date) : null;
+
+    const wVal = Number(r.weight);
+    const hVal = Number(r.height);
+    const hasHc =
+      r.headCircumference !== null &&
+      r.headCircumference !== undefined &&
+      r.headCircumference !== "";
+    const hcVal = hasHc ? Number(r.headCircumference) : null;
+
+    const wOmsCron = estimateOMSRange("weight", wVal, mCron) || "—";
+    const wOmsCorr = mCorr !== null ? estimateOMSRange("weight", wVal, mCorr) || "—" : null;
+    const hOmsCron = estimateOMSRange("height", hVal, mCron) || "—";
+    const hOmsCorr = mCorr !== null ? estimateOMSRange("height", hVal, mCorr) || "—" : null;
+
+    const hcCell = hasHc
+      ? fmtCellWithDelta(hcVal, lastPrevHead, 1, "cm")
+      : "—";
+    if (hasHc) lastPrevHead = hcVal;
+
+    return [
+      formatDateES(r.date),
+      corr?.valid
+        ? `Cron: ${age?.text || "—"}\nCorr: ${corr.text}`
+        : age?.valid
+        ? age.text
+        : "—",
+      fmtCellWithDelta(wVal, prev ? Number(prev.weight) : null, 2, "kg"),
+      wOmsCorr
+        ? `Corr: ${wOmsCorr.replace(" OMS", "")}\nCron: ${wOmsCron.replace(" OMS", "")}`
+        : wOmsCron,
+      fmtCellWithDelta(hVal, prev ? Number(prev.height) : null, 1, "cm"),
+      hOmsCorr
+        ? `Corr: ${hOmsCorr.replace(" OMS", "")}\nCron: ${hOmsCron.replace(" OMS", "")}`
+        : hOmsCron,
+      hcCell,
+    ];
+  });
+
+  docPdf.autoTable({
+    startY: cursorY + 10,
+    margin: { left: 36, right: 36 },
+    head: [
+      [
+        "Fecha",
+        "Edad (Cron. / Corr.)",
+        "Peso (% aumento)",
+        "OMS Peso",
+        "Estatura (% aumento)",
+        "OMS Estatura",
+        "P. Cef. (%)",
+      ],
+    ],
+    body: compRows,
+    styles: {
+      fontSize: 7.8,
+      cellPadding: 5.5,
+      textColor: [30, 41, 59],
+      lineColor: [238, 242, 246],
+      lineWidth: 0.5,
+    },
+    headStyles: {
+      fillColor: [125, 211, 252],
+      textColor: [15, 23, 42],
+      fontStyle: "bold",
+    },
+    alternateRowStyles: { fillColor: [253, 252, 251] },
+  });
+
+  // 4. Páginas de Gráficos Comparativos (Edad Corregida vs Edad Cronológica en OMS)
+  const chartSpecs = [
+    {
+      metricKey: "weight",
+      title: "2. Gráfico de Peso vs. Edad (kg) — Comparativa OMS",
+      delta: wDelta,
+      records: asc,
+      getValue: (r) => Number(r.weight),
+      unit: "kg",
+      color: "#0284C7",
+    },
+    {
+      metricKey: "height",
+      title: "3. Gráfico de Estatura vs. Edad (cm) — Comparativa OMS",
+      delta: hDelta,
+      records: asc,
+      getValue: (r) => Number(r.height),
+      unit: "cm",
+      color: "#7C3AED",
+    },
+  ];
+
+  if (headRecords.length > 0) {
+    chartSpecs.push({
+      metricKey: "head",
+      title: "4. Gráfico de Perímetro Cefálico vs. Edad (cm) — Comparativa OMS",
+      delta: hcDelta,
+      records: headRecords,
+      getValue: (r) => Number(r.headCircumference),
+      unit: "cm",
+      color: "#059669",
+    });
+  }
+
+  const imgW = pageWidth - 72;
+  const imgH = Math.round((imgW * 430) / 1040);
+
+  docPdf.addPage();
+  let chartY = 48;
+
+  chartSpecs.forEach((spec, idx) => {
+    const blockNeeded = imgH + 62;
+    if (chartY + blockNeeded > pageHeight - 46) {
+      docPdf.addPage();
+      chartY = 48;
+    }
+
+    docPdf.setFont("helvetica", "bold");
+    docPdf.setFontSize(11.5);
+    docPdf.setTextColor(30, 41, 59);
+    docPdf.text(spec.title, 36, chartY);
+
+    docPdf.setFont("helvetica", "normal");
+    docPdf.setFontSize(8.5);
+    docPdf.setTextColor(71, 85, 105);
+    const subLine = spec.delta
+      ? `Variación último control: ${spec.delta.summaryText}`
+      : "Primer control registrado (el % de aumento aparecerá a partir del 2º control).";
+    docPdf.text(subLine, 36, chartY + 14);
+
+    const png = renderOffscreenComparisonChartPNG({
+      metricKey: spec.metricKey,
+      records: spec.records,
+      getValue: spec.getValue,
+      unit: spec.unit,
+      primaryColor: spec.color,
+    });
+
+    if (png) {
+      docPdf.setDrawColor(226, 232, 240);
+      docPdf.setLineWidth(0.8);
+      docPdf.roundedRect(36, chartY + 22, imgW, imgH + 6, 8, 8, "S");
+      docPdf.addImage(png, "PNG", 38, chartY + 25, imgW - 4, imgH);
+    }
+
+    chartY += blockNeeded + 22;
+
+    if (idx === chartSpecs.length - 1) {
+      docPdf.setFontSize(8);
+      docPdf.setTextColor(100, 116, 139);
+      docPdf.text(
+        "Nota: Bandas orientativas OMS (P3, P15–P85, P50 y P97 de 0 a 24 meses). La línea sólida representa Edad Corregida y la línea punteada naranja Edad Cronológica.",
+        36,
+        Math.min(chartY, pageHeight - 42),
+        { maxWidth: pageWidth - 72 }
+      );
+    }
+  });
+
+  // Pie de página en todas las hojas
+  const totalPages = docPdf.internal.getNumberOfPages();
+  for (let i = 1; i <= totalPages; i++) {
+    docPdf.setPage(i);
+    docPdf.setFontSize(8);
+    docPdf.setTextColor(100, 116, 139);
+    docPdf.text(
+      `LuccApp — Evolución Comparativa de ${babyName} · Página ${i} de ${totalPages}`,
+      pageWidth / 2,
+      pageHeight - 22,
+      { align: "center" }
+    );
+  }
+
+  const slug = normalizeText(babyName).replace(/[^a-z0-9]+/g, "-") || "bebe";
+  docPdf.save(`Evolucion-Comparativa-${slug}-LuccApp.pdf`);
+  showToast("PDF comparativo con gráficos y % descargado", "mint");
 }
 
 function exportMedicalHistoryPDF() {
@@ -5150,6 +5871,9 @@ function bindEvents() {
   document
     .getElementById("btn-copy-summary")
     .addEventListener("click", copyQuickSummary);
+  document
+    .getElementById("btn-export-evolution-pdf")
+    .addEventListener("click", exportEvolutionChartsPDF);
   document
     .getElementById("btn-export-pdf")
     .addEventListener("click", exportMedicalHistoryPDF);
