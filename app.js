@@ -3711,10 +3711,10 @@ function renderEvolutionMetricChart({
         borderDash: [6, 4],
         tension: 0.35,
         fill: false,
-        pointStyle: "rectRot",
+        pointStyle: "circle",
         pointBackgroundColor: pointBg,
         pointBorderColor: "#FB923C",
-        pointBorderWidth: 2.2,
+        pointBorderWidth: 2.5,
         pointRadius: 5.5,
         pointHoverRadius: 7.5,
       });
@@ -3984,10 +3984,10 @@ function renderOffscreenComparisonChartPNG({
       borderDash: hasPreterm ? [10, 6] : [],
       tension: 0.35,
       fill: false,
-      pointStyle: hasPreterm ? "rectRot" : "circle",
+      pointStyle: "circle",
       pointBackgroundColor: "#FFFFFF",
       pointBorderColor: hasPreterm ? "#EA580C" : primaryColor,
-      pointBorderWidth: 3,
+      pointBorderWidth: 3.5,
       pointRadius: 7.5,
     });
 
