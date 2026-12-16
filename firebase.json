@@ -8,6 +8,9 @@
       "firebase-config.example.js",
       "README.md",
       ".gitignore",
+      ".git/**",
+      ".git",
+      ".firebase/**",
       "**/.*",
       "**/node_modules/**"
     ],
