@@ -43,7 +43,11 @@ body {
   color: var(--text-main);
   min-height: 100dvh;
   overflow-x: hidden;
+}
+
+.app-header {
   padding-top: env(safe-area-inset-top, 0px);
+  -webkit-font-smoothing: antialiased;
 }
 
 .font-display {
@@ -539,10 +543,11 @@ html[data-theme="dark"] .bg-white {
 
 html[data-theme="dark"] .bg-white\/95,
 html[data-theme="dark"] .bg-white\/90,
+html[data-theme="dark"] .bg-white\/85,
 html[data-theme="dark"] .bg-white\/80,
 html[data-theme="dark"] .bg-white\/75,
 html[data-theme="dark"] .bg-white\/70 {
-  background-color: rgba(15, 23, 42, 0.62) !important;
+  background-color: rgba(15, 23, 42, 0.72) !important;
 }
 
 html[data-theme="dark"] .bg-slate-50 {

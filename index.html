@@ -40,7 +40,7 @@
           var metaTheme = document.getElementById("meta-theme-color");
           if (metaTheme) metaTheme.setAttribute("content", theme === "dark" ? "#0F172A" : "#7DD3FC");
           var metaApple = document.getElementById("meta-apple-status-bar");
-          if (metaApple) metaApple.setAttribute("content", theme === "dark" ? "black-translucent" : "default");
+          if (metaApple) metaApple.setAttribute("content", theme === "dark" ? "black" : "default");
         } catch (e) {}
       })();
     </script>
@@ -89,7 +89,7 @@
     <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.4/dist/jspdf.plugin.autotable.min.js"></script>
 
-    <link rel="stylesheet" href="./styles.css?v=1.6.1" />
+    <link rel="stylesheet" href="./styles.css?v=1.6.2" />
   </head>
 
   <body class="bg-ivory text-ink antialiased selection:bg-skyPastel/40">
@@ -242,10 +242,10 @@
     <div id="app-shell" class="hidden min-h-[100dvh] flex flex-col">
       <!-- Encabezado superior fijo -->
       <header
-        class="sticky top-0 z-30 bg-ivory/90 backdrop-blur-md border-b border-pearl"
+        class="app-header sticky top-0 z-30 bg-ivory border-b border-pearl"
       >
         <div
-          class="max-w-xl mx-auto px-4 py-3 flex items-center justify-between gap-3"
+          class="max-w-xl mx-auto px-4 py-3.5 flex items-center justify-between gap-2.5"
         >
           <button
             id="btn-open-baby-profile"
@@ -296,13 +296,14 @@
               Instalar
             </button>
 
-            <!-- Estado de sincronización / modo -->
+            <!-- Estado de sincronización / modo (compacto en móvil para mostrar edades completas) -->
             <span
               id="sync-badge"
-              class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-mintSoft border border-mint/70 text-[11px] font-semibold text-[#166534]"
+              class="inline-flex items-center gap-1.5 px-2.5 py-1.5 sm:py-1 rounded-full bg-mintSoft border border-mint/70 text-[11px] font-semibold text-[#166534]"
+              title="Sincronizado en la nube"
             >
               <span class="w-2 h-2 rounded-full bg-[#22C55E]"></span>
-              <span id="sync-badge-text">En línea</span>
+              <span id="sync-badge-text" class="hidden sm:inline">En línea</span>
             </span>
 
             <!-- Alternar tema claro / oscuro (preferencia por dispositivo) -->
@@ -2662,6 +2663,6 @@
     </div>
 
     <!-- Script principal modular ES6+ -->
-    <script type="module" src="./app.js?v=1.6.1"></script>
+    <script type="module" src="./app.js?v=1.6.2"></script>
   </body>
 </html>

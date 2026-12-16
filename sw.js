@@ -3,15 +3,15 @@
  * Caché básico del App Shell y librerías estáticas para carga instantánea y soporte offline.
  */
 
-const CACHE_VERSION = "luccapp-v1.6.1";
+const CACHE_VERSION = "luccapp-v1.6.2";
 const APP_SHELL_CACHE = `${CACHE_VERSION}-shell`;
 const RUNTIME_CACHE = `${CACHE_VERSION}-runtime`;
 
 const APP_SHELL_ASSETS = [
   "./",
   "./index.html",
-  "./styles.css?v=1.6.1",
-  "./app.js?v=1.6.1",
+  "./styles.css?v=1.6.2",
+  "./app.js?v=1.6.2",
   "./firebase-config.js",
   "./manifest.json",
   "./icons/icon-192.png",

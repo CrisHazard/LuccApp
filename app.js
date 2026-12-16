@@ -232,7 +232,7 @@ function applyTheme(theme, { persist = true, notify = false } = {}) {
   if (metaApple) {
     metaApple.setAttribute(
       "content",
-      normalized === "dark" ? "black-translucent" : "default"
+      normalized === "dark" ? "black" : "default"
     );
   }
 
@@ -1235,18 +1235,21 @@ function renderHeader() {
 
   if (state.mode === "demo") {
     syncBadge.className =
-      "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-peachSoft border border-peach/80 text-[11px] font-semibold text-[#7C2D12]";
+      "inline-flex items-center gap-1.5 px-2.5 py-1.5 sm:py-1 rounded-full bg-peachSoft border border-peach/80 text-[11px] font-semibold text-[#7C2D12]";
     syncBadge.querySelector("span").className = "w-2 h-2 rounded-full bg-[#FB923C]";
+    syncBadge.title = "Demo local";
     syncText.textContent = "Demo local";
   } else if (!navigator.onLine) {
     syncBadge.className =
-      "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-peachSoft border border-peach/80 text-[11px] font-semibold text-[#7C2D12]";
+      "inline-flex items-center gap-1.5 px-2.5 py-1.5 sm:py-1 rounded-full bg-peachSoft border border-peach/80 text-[11px] font-semibold text-[#7C2D12]";
     syncBadge.querySelector("span").className = "w-2 h-2 rounded-full bg-[#FB923C]";
+    syncBadge.title = "Sin conexión";
     syncText.textContent = "Sin conexión";
   } else {
     syncBadge.className =
-      "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-mintSoft border border-mint/80 text-[11px] font-semibold text-[#166534]";
+      "inline-flex items-center gap-1.5 px-2.5 py-1.5 sm:py-1 rounded-full bg-mintSoft border border-mint/80 text-[11px] font-semibold text-[#166534]";
     syncBadge.querySelector("span").className = "w-2 h-2 rounded-full bg-[#22C55E]";
+    syncBadge.title = "Sincronizado";
     syncText.textContent = "Sincronizado";
   }
 }
