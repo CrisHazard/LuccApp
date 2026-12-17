@@ -585,6 +585,7 @@ html[data-theme="dark"] .bg-skySoft\/60 {
 
 html[data-theme="dark"] .bg-lavenderSoft,
 html[data-theme="dark"] .bg-lavenderSoft\/80,
+html[data-theme="dark"] .bg-lavenderSoft\/75,
 html[data-theme="dark"] .bg-lavenderSoft\/70,
 html[data-theme="dark"] .bg-lavenderSoft\/60 {
   background-color: rgba(196, 181, 253, 0.14) !important;
@@ -609,6 +610,7 @@ html[data-theme="dark"] .bg-peachSoft\/60 {
   background-color: rgba(253, 186, 116, 0.14) !important;
 }
 
+html[data-theme="dark"] .bg-peach\/55,
 html[data-theme="dark"] .bg-peach\/45 {
   background-color: rgba(253, 186, 116, 0.24) !important;
 }

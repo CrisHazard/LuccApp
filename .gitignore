@@ -5,6 +5,8 @@ firestore.rules
 
 # Caché de Firebase CLI y dependencias
 .firebase/
+cloudflare-worker/.dev.vars
+cloudflare-worker/.wrangler/
 firebase-debug.log
 firestore-debug.log
 node_modules/

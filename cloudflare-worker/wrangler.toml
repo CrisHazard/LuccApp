@@ -1,0 +1,7 @@
+name = "luccapp-push-worker"
+main = "worker.js"
+compatibility_date = "2025-01-01"
+
+# Ejecuta el chequeo inteligente cada 15 minutos (plan gratuito: 100.000 req/día)
+[triggers]
+crons = ["*/15 * * * *"]

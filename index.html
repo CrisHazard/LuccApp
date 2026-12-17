@@ -89,7 +89,7 @@
     <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.4/dist/jspdf.plugin.autotable.min.js"></script>
 
-    <link rel="stylesheet" href="./styles.css?v=1.7.1" />
+    <link rel="stylesheet" href="./styles.css?v=1.8.0" />
   </head>
 
   <body class="bg-ivory text-ink antialiased selection:bg-skyPastel/40">
@@ -371,31 +371,118 @@
           </button>
         </div>
 
+        <!-- Banner persistente suave si faltan tomas de fórmula o gotitas de hoy -->
+        <div id="daily-feeding-alert-banner" class="hidden mb-4"></div>
+
         <!-- ================================================================
-             PESTAÑA 1: CITAS MÉDICAS + BITÁCORA DE FIEBRE Y MEDICAMENTOS
+             PESTAÑA 1: CITAS MÉDICAS + TOMAS DIARIAS + FIEBRE Y REMEDIOS
              ================================================================ -->
         <section id="tab-appointments" class="tab-panel space-y-5">
-          <!-- Selector rápido superior: Citas Médicas | Fiebre y Remedios -->
-          <div class="pastel-card p-1.5 grid grid-cols-2 gap-1.5">
+          <!-- Selector rápido superior: Tomas | Citas | Salud -->
+          <div class="pastel-card p-1.5 grid grid-cols-3 gap-1">
+            <button
+              type="button"
+              data-home-subtab="feedings"
+              class="home-subtab-btn py-2.5 px-2 rounded-2xl text-[11px] sm:text-xs font-extrabold transition flex items-center justify-center gap-1"
+            >
+              <span>🍼 Tomas</span>
+              <span
+                id="feedings-pending-badge"
+                class="hidden text-[10px] font-extrabold px-1.5 py-0.5 rounded-full bg-peach/55 text-[#7C2D12]"
+              ></span>
+            </button>
             <button
               type="button"
               data-home-subtab="appointments"
-              class="home-subtab-btn active py-2.5 px-3 rounded-2xl text-xs font-extrabold transition flex items-center justify-center gap-1.5"
+              class="home-subtab-btn active py-2.5 px-2 rounded-2xl text-[11px] sm:text-xs font-extrabold transition flex items-center justify-center gap-1"
             >
-              <span>📅 Citas Médicas</span>
+              <span>📅 Citas</span>
             </button>
             <button
               type="button"
               data-home-subtab="health"
-              class="home-subtab-btn py-2.5 px-3 rounded-2xl text-xs font-extrabold transition flex items-center justify-center gap-1.5"
+              class="home-subtab-btn py-2.5 px-2 rounded-2xl text-[11px] sm:text-xs font-extrabold transition flex items-center justify-center gap-1"
             >
-              <span>🌡️ Fiebre y Remedios</span>
+              <span>🌡️ Salud</span>
               <span
                 id="health-24h-dot"
                 class="hidden w-2 h-2 rounded-full bg-[#FB923C]"
                 title="Registros en las últimas 24 horas"
               ></span>
             </button>
+          </div>
+
+          <!-- Sub-vista 0: Check Diario de Tomas y Gotitas -->
+          <div id="subtab-feedings-view" class="hidden space-y-4">
+            <div class="flex items-center justify-between gap-2">
+              <div>
+                <h2 class="font-display text-xl font-extrabold text-ink">
+                  Tomas y Gotitas
+                </h2>
+                <p class="text-xs text-muted">
+                  Check diario sincronizado entre mamá y papá
+                </p>
+              </div>
+              <button
+                id="btn-feeding-settings"
+                type="button"
+                class="btn-lavender px-3 py-2 text-xs inline-flex items-center gap-1 shrink-0"
+              >
+                <span>🔔 Avisos</span>
+              </button>
+            </div>
+
+            <!-- Navegador de fecha (< Ayer | Hoy | Mañana >) -->
+            <div class="pastel-card px-3 py-2 flex items-center justify-between gap-2">
+              <button
+                id="btn-feeding-prev-day"
+                type="button"
+                class="btn-secondary px-3 py-1.5 text-xs"
+                aria-label="Día anterior"
+              >
+                ← Anterior
+              </button>
+              <span
+                id="feeding-day-label"
+                class="font-display text-sm font-extrabold text-ink text-center"
+                >Hoy</span
+              >
+              <button
+                id="btn-feeding-next-day"
+                type="button"
+                class="btn-secondary px-3 py-1.5 text-xs disabled:opacity-40"
+                aria-label="Día siguiente"
+              >
+                Siguiente →
+              </button>
+            </div>
+
+            <!-- Estado del reloj de 3 horas y silencio nocturno -->
+            <div id="feeding-timer-card"></div>
+
+            <!-- Tarjeta 1: Meta diaria de Fórmula + botón rápido Pecho -->
+            <div id="feeding-formula-card" class="pastel-card p-4 space-y-3"></div>
+
+            <!-- Tarjeta 2: Checklist de Gotitas del día (Acevit, Zinc, Hierro) -->
+            <div id="feeding-drops-card" class="pastel-card p-4 space-y-3"></div>
+
+            <!-- Tarjeta 3: Cronología de tomas del día -->
+            <div class="space-y-2.5">
+              <div class="flex items-center justify-between">
+                <h3 class="text-xs font-bold uppercase tracking-wider text-muted">
+                  Tomas registradas del día
+                </h3>
+                <span
+                  id="feeding-day-count"
+                  class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-skySoft text-inkDark"
+                  >0</span
+                >
+              </div>
+              <div id="feeding-timeline-list" class="space-y-2.5"></div>
+            </div>
+
+            <!-- Tarjeta 4: Resumen de últimos 7 días -->
+            <div id="feeding-weekly-card" class="pastel-card p-4 space-y-3"></div>
           </div>
 
           <!-- Sub-vista A: Citas Médicas -->
@@ -2636,6 +2723,353 @@
     </div>
 
     <!-- ======================================================================
+         MODAL 5C: REGISTRAR / EDITAR TOMA DE LECHE Y GOTITAS
+         ====================================================================== -->
+    <div
+      id="modal-feeding"
+      class="hidden fixed inset-0 z-50 modal-backdrop flex items-end sm:items-center justify-center p-0 sm:p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="modal-feeding-title"
+    >
+      <div
+        class="modal-sheet w-full sm:max-w-lg bg-white rounded-t-3xl sm:rounded-3xl border border-pearl p-6 shadow-xl"
+      >
+        <div class="flex items-center justify-between mb-4">
+          <h3
+            id="modal-feeding-title"
+            class="font-display text-lg font-extrabold text-ink"
+          >
+            Registrar Toma de Leche
+          </h3>
+          <button
+            type="button"
+            data-close-modal="modal-feeding"
+            class="p-2 rounded-xl hover:bg-slate-100 text-muted"
+            aria-label="Cerrar"
+          >
+            ✕
+          </button>
+        </div>
+
+        <form id="form-feeding" class="space-y-4">
+          <input type="hidden" id="feeding-id" />
+          <input type="hidden" id="feeding-type" value="formula" />
+
+          <!-- Selector Fórmula vs Leche Materna -->
+          <div class="grid grid-cols-2 gap-2 p-1 rounded-2xl bg-ivory border border-pearl">
+            <button
+              type="button"
+              data-feeding-type-btn="formula"
+              class="home-subtab-btn active py-2.5 px-3 rounded-xl text-xs font-extrabold transition"
+            >
+              🍼 Fórmula (ml)
+            </button>
+            <button
+              type="button"
+              data-feeding-type-btn="breast"
+              class="home-subtab-btn py-2.5 px-3 rounded-xl text-xs font-extrabold transition"
+            >
+              🤱 Leche materna
+            </button>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label
+                for="feeding-date"
+                class="block text-xs font-bold text-ink mb-1.5"
+                >Fecha *</label
+              >
+              <input id="feeding-date" type="date" required class="pastel-input" />
+            </div>
+            <div>
+              <label
+                for="feeding-time"
+                class="block text-xs font-bold text-ink mb-1.5"
+                >Hora *</label
+              >
+              <input id="feeding-time" type="time" required class="pastel-input" />
+            </div>
+          </div>
+
+          <!-- Cantidad en ml (solo para fórmula) -->
+          <div id="feeding-ml-wrap" class="space-y-2">
+            <label
+              for="feeding-ml"
+              class="block text-xs font-bold text-ink"
+              >Cantidad tomada (ml)</label
+            >
+            <input
+              id="feeding-ml"
+              type="number"
+              min="10"
+              max="400"
+              step="5"
+              placeholder="120"
+              class="pastel-input"
+            />
+            <div class="flex flex-wrap gap-1.5">
+              <button type="button" class="feeding-ml-chip filter-chip text-xs" data-ml="60">60 ml</button>
+              <button type="button" class="feeding-ml-chip filter-chip text-xs" data-ml="90">90 ml</button>
+              <button type="button" class="feeding-ml-chip filter-chip text-xs" data-ml="120">120 ml</button>
+              <button type="button" class="feeding-ml-chip filter-chip text-xs" data-ml="150">150 ml</button>
+              <button type="button" class="feeding-ml-chip filter-chip text-xs" data-ml="180">180 ml</button>
+            </div>
+          </div>
+
+          <!-- Gotitas añadidas en esta toma -->
+          <div class="rounded-2xl bg-mintSoft/80 border border-mint/70 p-3.5 space-y-2.5">
+            <p class="text-xs font-extrabold text-[#14532D]">
+              ¿Añadiste gotitas en esta toma? (opcional)
+            </p>
+            <div class="grid grid-cols-3 gap-2">
+              <label class="flex items-center gap-2 bg-white/85 rounded-xl px-2.5 py-2 border border-pearl cursor-pointer">
+                <input id="feeding-drop-acevit" type="checkbox" class="checklist-checkbox" />
+                <span class="text-xs font-bold text-ink">Acevit</span>
+              </label>
+              <label class="flex items-center gap-2 bg-white/85 rounded-xl px-2.5 py-2 border border-pearl cursor-pointer">
+                <input id="feeding-drop-zinc" type="checkbox" class="checklist-checkbox" />
+                <span class="text-xs font-bold text-ink">Zinc</span>
+              </label>
+              <label class="flex items-center gap-2 bg-white/85 rounded-xl px-2.5 py-2 border border-pearl cursor-pointer">
+                <input id="feeding-drop-iron" type="checkbox" class="checklist-checkbox" />
+                <span class="text-xs font-bold text-ink">Hierro</span>
+              </label>
+            </div>
+          </div>
+
+          <div>
+            <label
+              for="feeding-notes"
+              class="block text-xs font-bold text-ink mb-1.5"
+              >Observación (opcional)</label
+            >
+            <input
+              id="feeding-notes"
+              type="text"
+              maxlength="120"
+              placeholder="Ej. Tomó muy bien, se durmió enseguida…"
+              class="pastel-input"
+            />
+          </div>
+
+          <div class="flex gap-2.5 pt-2">
+            <button
+              type="button"
+              data-close-modal="modal-feeding"
+              class="btn-secondary flex-1 py-3 text-sm"
+            >
+              Cancelar
+            </button>
+            <button type="submit" class="btn-primary flex-1 py-3 text-sm">
+              Guardar toma
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- ======================================================================
+         MODAL 5D: AJUSTES DE TOMAS Y NOTIFICACIONES PUSH REALES (FCM)
+         ====================================================================== -->
+    <div
+      id="modal-feeding-settings"
+      class="hidden fixed inset-0 z-50 modal-backdrop flex items-end sm:items-center justify-center p-0 sm:p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="modal-feeding-settings-title"
+    >
+      <div
+        class="modal-sheet w-full sm:max-w-lg bg-white rounded-t-3xl sm:rounded-3xl border border-pearl p-6 shadow-xl space-y-5"
+      >
+        <div class="flex items-center justify-between">
+          <div>
+            <h3
+              id="modal-feeding-settings-title"
+              class="font-display text-lg font-extrabold text-ink"
+            >
+              Notificaciones y Metas Diarias
+            </h3>
+            <p class="text-xs text-muted">
+              Avisos Push inteligentes, silencio nocturno y meta de fórmula
+            </p>
+          </div>
+          <button
+            type="button"
+            data-close-modal="modal-feeding-settings"
+            class="p-2 rounded-xl hover:bg-slate-100 text-muted"
+            aria-label="Cerrar"
+          >
+            ✕
+          </button>
+        </div>
+
+        <!-- Estado de Notificaciones Push en ESTE dispositivo -->
+        <div class="rounded-2xl bg-lavenderSoft/75 border border-lavender/60 p-4 space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-extrabold text-[#4C1D95]">
+              🔔 Notificaciones Push en este celular
+            </span>
+            <span
+              id="push-status-pill"
+              class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-white/85 text-muted border border-pearl"
+            >
+              Inactivas
+            </span>
+          </div>
+          <p id="push-status-desc" class="text-[11px] text-muted leading-relaxed">
+            Activa las notificaciones para recibir alertas cada 3h si falta anotar una toma y a las 21:00 si faltan gotitas o fórmulas. En iPhone debes abrir LuccApp desde tu Pantalla de Inicio.
+          </p>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <button
+              id="btn-enable-push"
+              type="button"
+              class="btn-primary py-2.5 px-3 text-xs"
+            >
+              Activar notificaciones aquí
+            </button>
+            <button
+              id="btn-test-local-push"
+              type="button"
+              class="btn-secondary py-2.5 px-3 text-xs"
+            >
+              Probar aviso local
+            </button>
+          </div>
+          <p id="push-devices-count" class="text-[11px] text-muted"></p>
+        </div>
+
+        <!-- Formulario de metas y reglas de horario (sincronizado entre ambos padres) -->
+        <form id="form-feeding-settings" class="space-y-4">
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label
+                for="cfg-formula-count"
+                class="block text-xs font-bold text-ink mb-1"
+                >Fórmulas diarias (meta)</label
+              >
+              <input
+                id="cfg-formula-count"
+                type="number"
+                min="0"
+                max="12"
+                required
+                class="pastel-input py-2"
+              />
+            </div>
+            <div>
+              <label
+                for="cfg-formula-ml"
+                class="block text-xs font-bold text-ink mb-1"
+                >ml por toma de fórmula</label
+              >
+              <input
+                id="cfg-formula-ml"
+                type="number"
+                min="30"
+                max="350"
+                step="5"
+                required
+                class="pastel-input py-2"
+              />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label
+                for="cfg-interval-hours"
+                class="block text-xs font-bold text-ink mb-1"
+                >Avisar si pasan (horas)</label
+              >
+              <input
+                id="cfg-interval-hours"
+                type="number"
+                min="1"
+                max="8"
+                step="0.5"
+                required
+                class="pastel-input py-2"
+              />
+            </div>
+            <div>
+              <label
+                for="cfg-wrapup-hour"
+                class="block text-xs font-bold text-ink mb-1"
+                >Cierre gotitas / fórmulas</label
+              >
+              <select id="cfg-wrapup-hour" class="pastel-input py-2">
+                <option value="19">19:00 hrs</option>
+                <option value="20">20:00 hrs</option>
+                <option value="21">21:00 hrs</option>
+                <option value="22">22:00 hrs</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="rounded-2xl bg-skySoft/60 border border-skyPastel/60 p-3.5 space-y-2.5">
+            <p class="text-xs font-extrabold text-inkDark">
+              🌙 Silencio nocturno (no molestar)
+            </p>
+            <div class="grid grid-cols-2 gap-2.5">
+              <div>
+                <label
+                  for="cfg-quiet-start"
+                  class="block text-[11px] font-bold text-ink mb-1"
+                  >Desde las</label
+                >
+                <select id="cfg-quiet-start" class="pastel-input py-2 text-sm bg-white">
+                  <option value="22">22:00 hrs</option>
+                  <option value="23">23:00 hrs</option>
+                  <option value="0">00:00 hrs</option>
+                  <option value="1">01:00 hrs</option>
+                </select>
+              </div>
+              <div>
+                <label
+                  for="cfg-quiet-end"
+                  class="block text-[11px] font-bold text-ink mb-1"
+                  >Hasta las</label
+                >
+                <select id="cfg-quiet-end" class="pastel-input py-2 text-sm bg-white">
+                  <option value="6">06:00 hrs</option>
+                  <option value="7">07:00 hrs</option>
+                  <option value="8">08:00 hrs</option>
+                  <option value="9">09:00 hrs</option>
+                </select>
+              </div>
+            </div>
+            <div>
+              <label
+                for="cfg-morning-mode"
+                class="block text-[11px] font-bold text-ink mb-1"
+                >Al despertar (08:00 hrs)</label
+              >
+              <select id="cfg-morning-mode" class="pastel-input py-2 text-xs bg-white">
+                <option value="after_first">Contar las 3h tras la 1ª toma de la mañana</option>
+                <option value="at_quiet_end">Avisar desde las 08:00 si pasaron >3h</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="flex gap-2.5 pt-1">
+            <button
+              type="button"
+              data-close-modal="modal-feeding-settings"
+              class="btn-secondary flex-1 py-3 text-sm"
+            >
+              Cerrar
+            </button>
+            <button type="submit" class="btn-primary flex-1 py-3 text-sm">
+              Guardar reglas
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- ======================================================================
          MODAL 6: CONFIRMACIÓN DE ELIMINACIÓN
          ====================================================================== -->
     <div
@@ -2681,6 +3115,6 @@
     </div>
 
     <!-- Script principal modular ES6+ -->
-    <script type="module" src="./app.js?v=1.7.1"></script>
+    <script type="module" src="./app.js?v=1.8.0"></script>
   </body>
 </html>

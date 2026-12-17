@@ -6,6 +6,7 @@
  */
 
 import {
+  app,
   auth,
   db,
   googleProvider,
@@ -148,13 +149,39 @@ const DEFAULT_BABY_PROFILE = {
   },
 };
 
+const DEFAULT_FEEDING_SETTINGS = {
+  formulaTargetCount: 2,
+  formulaTargetMl: 120,
+  intervalHours: 3,
+  quietStartHour: 0,
+  quietEndHour: 8,
+  morningMode: "after_first", // 'after_first' | 'at_quiet_end'
+  dailyWrapUpHour: 21,
+  timezone: "America/Santiago",
+  lastFeedingAtMs: 0,
+  lastFeedingTime: "",
+  lastFeedingDate: "",
+  lastFeedingType: "",
+};
+
+const DROP_DEFINITIONS = [
+  { key: "acevit", label: "Acevit (ACD)", icon: "☀️", desc: "Vitaminas A, C y D" },
+  { key: "zinc", label: "Zinc", icon: "🛡️", desc: "Suplemento diario" },
+  { key: "iron", label: "Hierro", icon: "💧", desc: "Gotas diarias" },
+];
+
 const state = {
   mode: isFirebaseConfigured ? "firebase" : "demo", // 'firebase' | 'demo'
   user: null,
   activeTab: "appointments",
-  homeSubtab: "appointments", // 'appointments' | 'health'
-  omsAgeMode: "corrected", // 'corrected' | 'chronological' (cuando es prematuro)
+  homeSubtab: "appointments", // 'feedings' | 'appointments' | 'health'
+  omsAgeMode: "corrected", // 'corrected' | 'chronological' | 'compare' (cuando es prematuro)
   babyProfile: { ...DEFAULT_BABY_PROFILE, contacts: { ...DEFAULT_BABY_PROFILE.contacts } },
+  feedingSettings: { ...DEFAULT_FEEDING_SETTINGS },
+  dailyFeedingsMap: {}, // { 'YYYY-MM-DD': { date, feedings: [], drops: {} } }
+  selectedFeedingDate: "",
+  pushTokens: [],
+  swRegistration: null,
   appointments: [],
   healthLogs: [],
   measurements: [],
@@ -620,6 +647,14 @@ function loadDemoData() {
         : [];
       state.vaccines = Array.isArray(parsed.vaccines) ? parsed.vaccines : [];
       state.memories = Array.isArray(parsed.memories) ? parsed.memories : [];
+      state.feedingSettings = {
+        ...DEFAULT_FEEDING_SETTINGS,
+        ...(parsed.feedingSettings || {}),
+      };
+      state.dailyFeedingsMap =
+        parsed.dailyFeedingsMap && typeof parsed.dailyFeedingsMap === "object"
+          ? parsed.dailyFeedingsMap
+          : {};
       return;
     }
   } catch (e) {
@@ -734,6 +769,8 @@ function saveDemoData() {
         measurements: state.measurements,
         vaccines: state.vaccines,
         memories: state.memories,
+        feedingSettings: state.feedingSettings,
+        dailyFeedingsMap: state.dailyFeedingsMap,
       })
     );
   } catch (err) {
@@ -867,15 +904,63 @@ function subscribeFirestoreData() {
     (err) => console.error("Error leyendo registros de salud:", err)
   );
 
+  // 6. Configuración de Tomas y Notificaciones
+  const unsubFeedingSettings = onSnapshot(
+    doc(famRef, "meta", "feedingSettings"),
+    (snap) => {
+      if (snap.exists()) {
+        state.feedingSettings = {
+          ...DEFAULT_FEEDING_SETTINGS,
+          ...snap.data(),
+        };
+      }
+      renderFeedings();
+      updatePushSettingsUI();
+    },
+    (err) => console.error("Error leyendo ajustes de tomas:", err)
+  );
+
+  // 7. Tomas y gotitas diarias (últimos 30 días)
+  const unsubDailyFeedings = onSnapshot(
+    query(collection(famRef, "dailyFeedings"), orderBy("date", "desc"), limit(30)),
+    (snap) => {
+      const nextMap = {};
+      snap.docs.forEach((d) => {
+        const data = d.data();
+        nextMap[d.id] = {
+          date: data.date || d.id,
+          feedings: Array.isArray(data.feedings) ? data.feedings : [],
+          drops: data.drops && typeof data.drops === "object" ? data.drops : {},
+        };
+      });
+      state.dailyFeedingsMap = nextMap;
+      renderFeedings();
+    },
+    (err) => console.error("Error leyendo tomas diarias:", err)
+  );
+
+  // 8. Dispositivos registrados para Push
+  const unsubPushTokens = onSnapshot(
+    collection(famRef, "pushTokens"),
+    (snap) => {
+      state.pushTokens = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      updatePushSettingsUI();
+    },
+    (err) => console.error("Error leyendo tokens push:", err)
+  );
+
   state.unsubscribers.push(
     unsubProfile,
     unsubAppointments,
     unsubMeasurements,
     unsubVaccines,
-    unsubHealth
+    unsubHealth,
+    unsubFeedingSettings,
+    unsubDailyFeedings,
+    unsubPushTokens
   );
 
-  // 6. Recuerdos paginados (cuida transferencia gratuita de Firestore)
+  // 9. Recuerdos paginados (cuida transferencia gratuita de Firestore)
   subscribeMemoriesPaginated();
 }
 
@@ -1256,6 +1341,7 @@ function renderHeader() {
 
 function renderAll() {
   renderHeader();
+  renderFeedings();
   renderAppointments();
   renderHealthLogs();
   renderGrowth();
@@ -2071,16 +2157,845 @@ function getNextDoseLabel(dateISO, timeStr, intervalHours) {
 }
 
 function switchHomeSubtab(subtab) {
-  state.homeSubtab = subtab === "health" ? "health" : "appointments";
+  const valid = ["feedings", "appointments", "health"];
+  state.homeSubtab = valid.includes(subtab) ? subtab : "appointments";
   document.querySelectorAll("[data-home-subtab]").forEach((btn) => {
     btn.classList.toggle("active", btn.dataset.homeSubtab === state.homeSubtab);
   });
+  document
+    .getElementById("subtab-feedings-view")
+    .classList.toggle("hidden", state.homeSubtab !== "feedings");
   document
     .getElementById("subtab-appointments-view")
     .classList.toggle("hidden", state.homeSubtab !== "appointments");
   document
     .getElementById("subtab-health-view")
     .classList.toggle("hidden", state.homeSubtab !== "health");
+  updateDailyFeedingAlertBanner();
+}
+
+/* ============================================================================
+   SUB-VISTA 0: CHECK DIARIO DE TOMAS, GOTITAS, APP BADGE Y PUSH (FCM)
+   ============================================================================ */
+
+function getDayFeedingDoc(dateISO) {
+  const existing = state.dailyFeedingsMap[dateISO];
+  return {
+    date: dateISO,
+    feedings: Array.isArray(existing?.feedings)
+      ? existing.feedings.map((f) => ({ ...f, drops: Array.isArray(f.drops) ? [...f.drops] : [] }))
+      : [],
+    drops: {
+      acevit: { done: false, time: "", by: "", ...(existing?.drops?.acevit || {}) },
+      zinc: { done: false, time: "", by: "", ...(existing?.drops?.zinc || {}) },
+      iron: { done: false, time: "", by: "", ...(existing?.drops?.iron || {}) },
+    },
+  };
+}
+
+function getLatestFeedingAcrossDays() {
+  let latest = null;
+  Object.values(state.dailyFeedingsMap).forEach((dayDoc) => {
+    (dayDoc.feedings || []).forEach((f) => {
+      const ts =
+        Number(f.timestampMs) ||
+        parseLocalDateTime(dayDoc.date, f.time || "00:00")?.getTime() ||
+        0;
+      if (!latest || ts > latest.timestampMs) {
+        latest = {
+          ...f,
+          date: dayDoc.date,
+          timestampMs: ts,
+        };
+      }
+    });
+  });
+  return latest;
+}
+
+async function saveFeedingSettings(partial) {
+  const next = {
+    ...DEFAULT_FEEDING_SETTINGS,
+    ...state.feedingSettings,
+    ...partial,
+  };
+  if (state.mode === "firebase") {
+    await setDoc(
+      doc(getFamilyRef(), "meta", "feedingSettings"),
+      {
+        ...next,
+        updatedAt: serverTimestamp(),
+      },
+      { merge: true }
+    );
+  } else {
+    state.feedingSettings = next;
+    saveDemoData();
+    renderFeedings();
+  }
+}
+
+async function saveDayFeedingDoc(dateISO, dayDoc, { syncLatest = true } = {}) {
+  dayDoc.feedings.sort((a, b) => (a.time || "").localeCompare(b.time || ""));
+  state.dailyFeedingsMap[dateISO] = dayDoc;
+
+  if (state.mode === "firebase") {
+    await setDoc(
+      doc(getFamilyRef(), "dailyFeedings", dateISO),
+      {
+        date: dateISO,
+        feedings: dayDoc.feedings,
+        drops: dayDoc.drops,
+        updatedAt: serverTimestamp(),
+        updatedBy: state.user?.email || "",
+      },
+      { merge: true }
+    );
+  } else {
+    saveDemoData();
+  }
+
+  if (syncLatest) {
+    const latest = getLatestFeedingAcrossDays();
+    const prevLatestMs = Number(state.feedingSettings.lastFeedingAtMs) || 0;
+    const nextLatestMs = latest?.timestampMs || 0;
+    const settingsPatch = {
+      lastFeedingAtMs: nextLatestMs,
+      lastFeedingTime: latest?.time || "",
+      lastFeedingDate: latest?.date || "",
+      lastFeedingType: latest?.type || "",
+    };
+    if (nextLatestMs > prevLatestMs) {
+      settingsPatch.lastIntervalAlertForMs = 0;
+      settingsPatch.lastIntervalRepeatForMs = 0;
+    }
+    await saveFeedingSettings(settingsPatch);
+  }
+
+  renderFeedings();
+}
+
+function getTodayPendingFeedingsSummary() {
+  const todayISO = getTodayISO();
+  const docToday = getDayFeedingDoc(todayISO);
+  const cfg = state.feedingSettings || DEFAULT_FEEDING_SETTINGS;
+
+  const formulaTarget = Number(cfg.formulaTargetCount) || 0;
+  const formulaMlTarget = Number(cfg.formulaTargetMl) || 120;
+  const formulaDone = docToday.feedings.filter((f) => f.type === "formula").length;
+  const remainingFormulas = Math.max(0, formulaTarget - formulaDone);
+
+  const missingDrops = DROP_DEFINITIONS.filter((d) => !docToday.drops[d.key]?.done);
+  const totalPending = remainingFormulas + missingDrops.length;
+
+  const missingParts = [];
+  if (remainingFormulas > 0) {
+    missingParts.push(
+      `${remainingFormulas} ${
+        remainingFormulas === 1 ? "fórmula" : "fórmulas"
+      } (${formulaMlTarget} ml)`
+    );
+  }
+  missingDrops.forEach((d) => missingParts.push(d.label.split(" ")[0]));
+
+  return {
+    totalPending,
+    remainingFormulas,
+    formulaDone,
+    formulaTarget,
+    missingDrops,
+    missingParts,
+  };
+}
+
+function updateAppBadgeCount(pendingCount) {
+  if (!("setAppBadge" in navigator)) return;
+  try {
+    if (pendingCount > 0) {
+      navigator.setAppBadge(pendingCount).catch(() => {});
+    } else if ("clearAppBadge" in navigator) {
+      navigator.clearAppBadge().catch(() => {});
+    }
+  } catch (_) {}
+}
+
+function updateDailyFeedingAlertBanner() {
+  const banner = document.getElementById("daily-feeding-alert-banner");
+  const badge = document.getElementById("feedings-pending-badge");
+  const summary = getTodayPendingFeedingsSummary();
+
+  updateAppBadgeCount(summary.totalPending);
+
+  if (badge) {
+    if (summary.totalPending > 0) {
+      badge.textContent = summary.totalPending;
+      badge.classList.remove("hidden");
+    } else {
+      badge.classList.add("hidden");
+    }
+  }
+
+  if (!banner) return;
+  const showBanner =
+    summary.totalPending > 0 &&
+    !(state.activeTab === "appointments" && state.homeSubtab === "feedings");
+
+  if (!showBanner) {
+    banner.classList.add("hidden");
+    banner.innerHTML = "";
+    return;
+  }
+
+  banner.classList.remove("hidden");
+  banner.innerHTML = `
+    <div class="pastel-card-peach rounded-3xl px-4 py-3 flex items-center justify-between gap-3">
+      <div class="min-w-0 text-xs leading-snug">
+        <p class="font-extrabold text-[#7C2D12]">🍼 Pendiente hoy (${summary.totalPending})</p>
+        <p class="text-[#9A3412] truncate mt-0.5">${escapeHTML(
+          summary.missingParts.join(" · ")
+        )}</p>
+      </div>
+      <button
+        type="button"
+        id="btn-jump-to-feedings"
+        class="btn-primary px-3 py-1.5 text-xs shrink-0"
+      >
+        Ir a Tomas
+      </button>
+    </div>
+  `;
+}
+
+function getShortUserName(email = "") {
+  if (!email) return "";
+  const lower = email.toLowerCase();
+  if (lower.startsWith("cristophazard")) return "Papá";
+  if (lower.startsWith("ce.carrasco")) return "Mamá";
+  return email.split("@")[0];
+}
+
+function renderFeedings() {
+  if (!state.selectedFeedingDate) {
+    state.selectedFeedingDate = getTodayISO();
+  }
+  const todayISO = getTodayISO();
+  const dateISO = state.selectedFeedingDate;
+  const isToday = dateISO === todayISO;
+  const dayDoc = getDayFeedingDoc(dateISO);
+  const cfg = state.feedingSettings || DEFAULT_FEEDING_SETTINGS;
+
+  // Actualizar banner y App Badge siempre con los datos de HOY
+  updateDailyFeedingAlertBanner();
+
+  const dayLabel = document.getElementById("feeding-day-label");
+  const nextBtn = document.getElementById("btn-feeding-next-day");
+  if (dayLabel) {
+    const yesterdayISO = addDaysToISO(todayISO, -1);
+    if (isToday) {
+      dayLabel.textContent = `Hoy · ${formatDateES(dateISO, { day: "numeric", month: "short" })}`;
+    } else if (dateISO === yesterdayISO) {
+      dayLabel.textContent = `Ayer · ${formatDateES(dateISO, { day: "numeric", month: "short" })}`;
+    } else {
+      dayLabel.textContent = formatDateES(dateISO, {
+        weekday: "short",
+        day: "numeric",
+        month: "short",
+      });
+    }
+  }
+  if (nextBtn) {
+    nextBtn.disabled = dateISO >= todayISO;
+  }
+
+  // 1. Tarjeta de reloj de 3 horas y silencio nocturno
+  const timerCard = document.getElementById("feeding-timer-card");
+  if (timerCard) {
+    const latest = getLatestFeedingAcrossDays();
+    const intervalHrs = Number(cfg.intervalHours) || 3;
+    const quietStr = `${String(cfg.quietStartHour ?? 0).padStart(2, "0")}:00–${String(
+      cfg.quietEndHour ?? 8
+    ).padStart(2, "0")}:00`;
+
+    if (latest && latest.timestampMs) {
+      const elapsedMin = Math.max(0, Math.round((Date.now() - latest.timestampMs) / 60000));
+      const isOverdue = elapsedMin >= intervalHrs * 60;
+      const hrs = Math.floor(elapsedMin / 60);
+      const mins = elapsedMin % 60;
+      const elapsedTxt =
+        hrs > 0 ? `${hrs}h ${mins}m` : `${mins} min`;
+      const nextDt = new Date(latest.timestampMs + intervalHrs * 3600000);
+      const nextHHMM = `${String(nextDt.getHours()).padStart(2, "0")}:${String(
+        nextDt.getMinutes()
+      ).padStart(2, "0")}`;
+
+      timerCard.innerHTML = `
+        <div class="rounded-3xl p-4 ${
+          isOverdue ? "pastel-card-peach" : "pastel-card-lavender"
+        } space-y-1.5">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-extrabold ${
+              isOverdue ? "text-[#7C2D12]" : "text-[#4C1D95]"
+            }">
+              ${isOverdue ? "⏰ Pasaron más de " + intervalHrs + "h sin registrar toma" : "⏱️ Próxima toma estimada"}
+            </span>
+            <span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-white/85 text-ink border border-pearl">
+              🌙 ${quietStr}
+            </span>
+          </div>
+          <p class="text-xs text-ink">
+            Última toma: <strong>${
+              latest.type === "formula"
+                ? `Fórmula (${latest.ml || cfg.formulaTargetMl} ml)`
+                : "Leche materna"
+            }</strong> a las <strong>${escapeHTML(latest.time)} hrs</strong> (hace ${escapeHTML(
+        elapsedTxt
+      )}) · Sugerida: <strong>${nextHHMM} hrs</strong>.
+          </p>
+        </div>
+      `;
+    } else {
+      timerCard.innerHTML = `
+        <div class="pastel-card-lavender rounded-3xl p-4 flex items-center justify-between gap-2 text-xs">
+          <span class="text-ink font-semibold">Registra la primera toma para activar el contador de ${intervalHrs}h.</span>
+          <span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-white/85 text-ink border border-pearl shrink-0">🌙 ${quietStr}</span>
+        </div>
+      `;
+    }
+  }
+
+  // 2. Tarjeta de Metas de Fórmula + Botón rápido Pecho
+  const formulaCard = document.getElementById("feeding-formula-card");
+  if (formulaCard) {
+    const targetCount = Number(cfg.formulaTargetCount) || 2;
+    const targetMl = Number(cfg.formulaTargetMl) || 120;
+    const formulaList = dayDoc.feedings.filter((f) => f.type === "formula");
+    const breastCount = dayDoc.feedings.filter((f) => f.type === "breast").length;
+    const totalMl = formulaList.reduce((acc, f) => acc + (Number(f.ml) || 0), 0);
+    const goalMet = formulaList.length >= targetCount;
+
+    const slotsHtml = Array.from({ length: Math.max(targetCount, formulaList.length) })
+      .map((_, idx) => {
+        const entry = formulaList[idx];
+        if (entry) {
+          const dropsTxt =
+            entry.drops?.length > 0
+              ? ` · Gotas: ${entry.drops
+                  .map((k) => DROP_DEFINITIONS.find((d) => d.key === k)?.label.split(" ")[0] || k)
+                  .join(", ")}`
+              : "";
+          return `
+            <div class="flex items-center justify-between gap-2 rounded-2xl pastel-card-mint px-3.5 py-2.5">
+              <div class="min-w-0">
+                <p class="text-xs font-extrabold text-[#14532D]">
+                  ✓ Fórmula #${idx + 1} · ${Number(entry.ml) || targetMl} ml
+                </p>
+                <p class="text-[11px] text-muted truncate">
+                  ${escapeHTML(entry.time)} hrs${escapeHTML(dropsTxt)}${
+            entry.by ? ` · ${escapeHTML(getShortUserName(entry.by))}` : ""
+          }
+                </p>
+              </div>
+              <button
+                type="button"
+                data-action="edit-feeding"
+                data-id="${escapeHTML(entry.id)}"
+                class="px-2.5 py-1 rounded-xl bg-white/85 text-[11px] font-bold text-ink border border-pearl shrink-0"
+              >
+                Editar
+              </button>
+            </div>
+          `;
+        }
+        return `
+          <button
+            type="button"
+            data-action="quick-formula-slot"
+            class="w-full flex items-center justify-between gap-2 rounded-2xl bg-ivory hover:bg-skySoft/60 border border-dashed border-skyPastel px-3.5 py-3 text-left transition"
+          >
+            <div class="flex items-center gap-2.5">
+              <span class="w-5 h-5 rounded-md border-2 border-skyStrong bg-white shrink-0"></span>
+              <div>
+                <p class="text-xs font-extrabold text-ink">Fórmula #${idx + 1} (${targetMl} ml)</p>
+                <p class="text-[11px] text-muted">Toca para marcar ahora (${getNowTimeHHMM()} hrs)</p>
+              </div>
+            </div>
+            <span class="text-xs font-extrabold text-skyStrong">+ Marcar</span>
+          </button>
+        `;
+      })
+      .join("");
+
+    formulaCard.innerHTML = `
+      <div class="flex items-center justify-between gap-2">
+        <div>
+          <h3 class="font-display text-base font-extrabold text-ink">
+            🍼 Fórmulas y Leche Materna
+          </h3>
+          <p class="text-[11px] text-muted">
+            Meta fórmula: ${formulaList.length}/${targetCount} (${totalMl}/${targetCount * targetMl} ml) · Pecho: ${breastCount} ${breastCount === 1 ? "toma" : "tomas"}
+          </p>
+        </div>
+        <span class="text-[11px] font-extrabold px-2.5 py-1 rounded-full ${
+          goalMet
+            ? "bg-mintSoft text-[#14532D] border border-mint"
+            : "bg-peachSoft text-[#7C2D12] border border-peach"
+        }">
+          ${goalMet ? "✓ Meta lista" : `Faltan ${targetCount - formulaList.length}`}
+        </span>
+      </div>
+
+      <div class="space-y-2">${slotsHtml}</div>
+
+      <div class="grid grid-cols-2 gap-2 pt-1">
+        <button
+          type="button"
+          data-action="quick-breast"
+          class="btn-lavender py-2.5 px-3 text-xs inline-flex items-center justify-center gap-1.5"
+        >
+          <span>🤱 Pecho (1 toque)</span>
+        </button>
+        <button
+          type="button"
+          data-action="open-custom-feeding"
+          class="btn-primary py-2.5 px-3 text-xs inline-flex items-center justify-center gap-1.5"
+        >
+          <span>+ Personalizar toma</span>
+        </button>
+      </div>
+    `;
+  }
+
+  // 3. Tarjeta de Gotitas del Día (Acevit, Zinc, Hierro)
+  const dropsCard = document.getElementById("feeding-drops-card");
+  if (dropsCard) {
+    const doneCount = DROP_DEFINITIONS.filter((d) => dayDoc.drops[d.key]?.done).length;
+    dropsCard.innerHTML = `
+      <div class="flex items-center justify-between gap-2">
+        <div>
+          <h3 class="font-display text-base font-extrabold text-ink">
+            💧 Gotitas del Día
+          </h3>
+          <p class="text-[11px] text-muted">
+            Toca para marcar o desmarcar (se sincronizan con las tomas)
+          </p>
+        </div>
+        <span class="text-[11px] font-extrabold px-2.5 py-1 rounded-full ${
+          doneCount === DROP_DEFINITIONS.length
+            ? "bg-mintSoft text-[#14532D] border border-mint"
+            : "bg-peachSoft text-[#7C2D12] border border-peach"
+        }">
+          ${doneCount}/${DROP_DEFINITIONS.length} listas
+        </span>
+      </div>
+
+      <div class="space-y-2">
+        ${DROP_DEFINITIONS.map((drop) => {
+          const st = dayDoc.drops[drop.key] || {};
+          const checked = Boolean(st.done);
+          return `
+            <button
+              type="button"
+              data-action="toggle-daily-drop"
+              data-drop-key="${drop.key}"
+              class="w-full flex items-center justify-between gap-3 rounded-2xl px-3.5 py-3 text-left transition ${
+                checked
+                  ? "pastel-card-mint"
+                  : "bg-ivory border border-pearl hover:border-peach"
+              }"
+            >
+              <div class="flex items-center gap-3 min-w-0">
+                <span class="w-5 h-5 rounded-md flex items-center justify-center text-xs font-extrabold shrink-0 ${
+                  checked
+                    ? "bg-[#22C55E] text-white"
+                    : "border-2 border-peach bg-white"
+                }">
+                  ${checked ? "✓" : ""}
+                </span>
+                <div class="min-w-0">
+                  <p class="text-xs font-extrabold text-ink">${drop.icon} ${drop.label}</p>
+                  <p class="text-[11px] text-muted truncate">
+                    ${
+                      checked
+                        ? `Dada${st.time ? ` a las ${escapeHTML(st.time)} hrs` : ""}${
+                            st.by ? ` · ${escapeHTML(getShortUserName(st.by))}` : ""
+                          }`
+                        : drop.desc
+                    }
+                  </p>
+                </div>
+              </div>
+              <span class="text-[11px] font-bold shrink-0 ${
+                checked ? "text-[#14532D]" : "text-[#7C2D12]"
+              }">
+                ${checked ? "Lista" : "Pendiente"}
+              </span>
+            </button>
+          `;
+        }).join("")}
+      </div>
+    `;
+  }
+
+  // 4. Cronología de tomas del día
+  const timelineEl = document.getElementById("feeding-timeline-list");
+  const countEl = document.getElementById("feeding-day-count");
+  if (countEl) countEl.textContent = dayDoc.feedings.length;
+
+  if (timelineEl) {
+    if (dayDoc.feedings.length === 0) {
+      timelineEl.innerHTML = `
+        <div class="pastel-card p-5 text-center text-xs text-muted">
+          Aún no hay tomas registradas este día. Usa los checks rápidos arriba para anotar en un toque.
+        </div>
+      `;
+    } else {
+      const descFeedings = [...dayDoc.feedings].reverse();
+      timelineEl.innerHTML = descFeedings
+        .map((f) => {
+          const isFormula = f.type === "formula";
+          const dropsBadges = (f.drops || [])
+            .map((k) => {
+              const def = DROP_DEFINITIONS.find((d) => d.key === k);
+              return def
+                ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-mintSoft text-[#14532D] border border-mint/70">${def.icon} ${def.label.split(" ")[0]}</span>`
+                : "";
+            })
+            .join("");
+
+          return `
+            <article class="pastel-card p-3.5 flex items-start justify-between gap-2">
+              <div class="min-w-0 space-y-1">
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <span class="text-[11px] font-extrabold px-2.5 py-0.5 rounded-full ${
+                    isFormula
+                      ? "bg-skySoft text-inkDark border border-skyPastel/70"
+                      : "bg-lavenderSoft text-[#5B21B6] border border-lavender/70"
+                  }">
+                    ${isFormula ? `🍼 Fórmula · ${Number(f.ml) || cfg.formulaTargetMl} ml` : "🤱 Leche materna"}
+                  </span>
+                  <span class="text-xs font-extrabold text-ink">${escapeHTML(f.time)} hrs</span>
+                  ${
+                    f.by
+                      ? `<span class="text-[11px] text-muted">· ${escapeHTML(getShortUserName(f.by))}</span>`
+                      : ""
+                  }
+                </div>
+                ${dropsBadges ? `<div class="flex flex-wrap gap-1">${dropsBadges}</div>` : ""}
+                ${
+                  f.notes
+                    ? `<p class="text-[11px] text-muted">${escapeHTML(f.notes)}</p>`
+                    : ""
+                }
+              </div>
+              <div class="flex items-center gap-1 shrink-0">
+                <button
+                  type="button"
+                  data-action="edit-feeding"
+                  data-id="${escapeHTML(f.id)}"
+                  class="px-2 py-1 rounded-xl text-[11px] font-semibold text-muted hover:bg-slate-100 hover:text-ink"
+                >
+                  Editar
+                </button>
+                <button
+                  type="button"
+                  data-action="delete-feeding"
+                  data-id="${escapeHTML(f.id)}"
+                  class="px-2 py-1 rounded-xl text-[11px] font-semibold text-rose-500 hover:bg-rose-50"
+                >
+                  Eliminar
+                </button>
+              </div>
+            </article>
+          `;
+        })
+        .join("");
+    }
+  }
+
+  // 5. Resumen semanal (últimos 7 días)
+  const weeklyCard = document.getElementById("feeding-weekly-card");
+  if (weeklyCard) {
+    const targetCount = Number(cfg.formulaTargetCount) || 2;
+    const days = [];
+    for (let offset = 6; offset >= 0; offset--) {
+      const dISO = addDaysToISO(todayISO, -offset);
+      const dDoc = getDayFeedingDoc(dISO);
+      const fCount = dDoc.feedings.filter((f) => f.type === "formula").length;
+      const drCount = DROP_DEFINITIONS.filter((d) => dDoc.drops[d.key]?.done).length;
+      const complete = fCount >= targetCount && drCount === DROP_DEFINITIONS.length;
+      const dt = parseLocalDate(dISO);
+      const wd = dt
+        ? dt.toLocaleDateString("es-ES", { weekday: "short" }).replace(".", "").slice(0, 2)
+        : "";
+      days.push({ dISO, wd, fCount, drCount, complete });
+    }
+
+    weeklyCard.innerHTML = `
+      <div class="flex items-center justify-between">
+        <h3 class="font-display text-sm font-extrabold text-ink">Resumen últimos 7 días</h3>
+        <span class="text-[11px] text-muted">Fórmula / Gotas</span>
+      </div>
+      <div class="grid grid-cols-7 gap-1.5">
+        ${days
+          .map(
+            (d) => `
+          <button
+            type="button"
+            data-action="select-feeding-day"
+            data-date="${d.dISO}"
+            class="rounded-2xl py-2 px-1 text-center border transition ${
+              d.dISO === dateISO ? "ring-2 ring-skyStrong " : ""
+            }${
+              d.complete
+                ? "pastel-card-mint"
+                : d.fCount > 0 || d.drCount > 0
+                ? "bg-skySoft/70 border-skyPastel/60"
+                : "bg-ivory border-pearl"
+            }"
+          >
+            <span class="block text-[10px] font-bold uppercase text-muted">${escapeHTML(d.wd)}</span>
+            <span class="block text-[11px] font-extrabold text-ink mt-0.5">${d.fCount}/${targetCount}</span>
+            <span class="block text-[10px] font-bold ${
+              d.drCount === 3 ? "text-[#15803D]" : "text-muted"
+            }">💧${d.drCount}</span>
+          </button>
+        `
+          )
+          .join("")}
+      </div>
+    `;
+  }
+}
+
+function setFeedingFormType(type) {
+  const normalized = type === "breast" ? "breast" : "formula";
+  document.getElementById("feeding-type").value = normalized;
+  document.querySelectorAll("[data-feeding-type-btn]").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.feedingTypeBtn === normalized);
+  });
+  document
+    .getElementById("feeding-ml-wrap")
+    .classList.toggle("hidden", normalized !== "formula");
+}
+
+function openFeedingModal(entry = null, defaultType = "formula") {
+  const cfg = state.feedingSettings || DEFAULT_FEEDING_SETTINGS;
+  document.getElementById("modal-feeding-title").textContent = entry
+    ? "Editar Toma de Leche"
+    : "Registrar Toma de Leche";
+  document.getElementById("feeding-id").value = entry?.id || "";
+  document.getElementById("feeding-date").value =
+    state.selectedFeedingDate || getTodayISO();
+  document.getElementById("feeding-time").value = entry?.time || getNowTimeHHMM();
+  document.getElementById("feeding-ml").value =
+    entry?.ml || cfg.formulaTargetMl || 120;
+  document.getElementById("feeding-drop-acevit").checked = Boolean(
+    entry?.drops?.includes("acevit")
+  );
+  document.getElementById("feeding-drop-zinc").checked = Boolean(
+    entry?.drops?.includes("zinc")
+  );
+  document.getElementById("feeding-drop-iron").checked = Boolean(
+    entry?.drops?.includes("iron")
+  );
+  document.getElementById("feeding-notes").value = entry?.notes || "";
+  setFeedingFormType(entry?.type || defaultType);
+  openModal("modal-feeding");
+}
+
+function openFeedingSettingsModal() {
+  const cfg = state.feedingSettings || DEFAULT_FEEDING_SETTINGS;
+  document.getElementById("cfg-formula-count").value = cfg.formulaTargetCount ?? 2;
+  document.getElementById("cfg-formula-ml").value = cfg.formulaTargetMl ?? 120;
+  document.getElementById("cfg-interval-hours").value = cfg.intervalHours ?? 3;
+  document.getElementById("cfg-wrapup-hour").value = String(cfg.dailyWrapUpHour ?? 21);
+  document.getElementById("cfg-quiet-start").value = String(cfg.quietStartHour ?? 0);
+  document.getElementById("cfg-quiet-end").value = String(cfg.quietEndHour ?? 8);
+  document.getElementById("cfg-morning-mode").value = cfg.morningMode || "after_first";
+  updatePushSettingsUI();
+  openModal("modal-feeding-settings");
+}
+
+function isIOSDevice() {
+  return /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
+}
+
+function isStandalonePWA() {
+  return (
+    window.matchMedia("(display-mode: standalone)").matches ||
+    window.navigator.standalone === true
+  );
+}
+
+function updatePushSettingsUI() {
+  const pill = document.getElementById("push-status-pill");
+  const desc = document.getElementById("push-status-desc");
+  const btn = document.getElementById("btn-enable-push");
+  const countEl = document.getElementById("push-devices-count");
+  if (!pill || !desc || !btn) return;
+
+  const deviceCount = state.pushTokens.length;
+  if (countEl) {
+    countEl.textContent =
+      deviceCount > 0
+        ? `Dispositivos familiares registrados para avisos: ${deviceCount}`
+        : "Aún no hay dispositivos registrados en la nube para avisos Push.";
+  }
+
+  if (!("Notification" in window) || !("serviceWorker" in navigator)) {
+    pill.textContent = "No disponible";
+    desc.textContent = isIOSDevice() && !isStandalonePWA()
+      ? "En iPhone, primero instala LuccApp en tu Pantalla de Inicio (Compartir > Agregar a inicio) y ábrela desde ese ícono para activar notificaciones Push."
+      : "Este navegador no soporta notificaciones Web Push.";
+    btn.disabled = true;
+    return;
+  }
+
+  const perm = Notification.permission;
+  const hasVapid = Boolean((FAMILY_SETTINGS.fcmVapidKey || "").trim());
+
+  if (perm === "granted" && hasVapid && deviceCount > 0) {
+    pill.textContent = "✓ Activas";
+    pill.className =
+      "text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-mintSoft text-[#14532D] border border-mint";
+    desc.textContent =
+      "Este dispositivo está autorizado para recibir recordatorios Push cada 3h (sin molestar de noche) y el cierre de las 21:00.";
+    btn.textContent = "Renovar registro aquí";
+    btn.disabled = false;
+  } else if (perm === "denied") {
+    pill.textContent = "Bloqueadas";
+    pill.className =
+      "text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-rose-100 text-rose-800 border border-rose-200";
+    desc.textContent =
+      "Las notificaciones fueron bloqueadas en el sistema. Actívalas en Ajustes > Notificaciones > LuccApp.";
+    btn.disabled = false;
+  } else if (!hasVapid) {
+    pill.textContent = "Falta clave VAPID";
+    pill.className =
+      "text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-peachSoft text-[#7C2D12] border border-peach";
+    desc.textContent =
+      "Pega tu clave VAPID de Firebase Cloud Messaging en firebase-config.js (fcmVapidKey) para activar Push reales. Mientras tanto puedes probar el aviso local.";
+    btn.disabled = false;
+  } else {
+    pill.textContent = "Pendiente activar";
+    pill.className =
+      "text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-peachSoft text-[#7C2D12] border border-peach";
+    desc.textContent =
+      "Toca 'Activar notificaciones aquí' para registrar este celular y recibir avisos automáticos.";
+    btn.disabled = false;
+  }
+}
+
+async function enablePushNotifications() {
+  if (!("Notification" in window) || !("serviceWorker" in navigator)) {
+    showToast(
+      "En iPhone abre LuccApp desde tu Pantalla de Inicio para activar notificaciones.",
+      "peach"
+    );
+    return;
+  }
+
+  const perm = await Notification.requestPermission();
+  if (perm !== "granted") {
+    showToast("Permiso de notificaciones no concedido.", "peach");
+    updatePushSettingsUI();
+    return;
+  }
+
+  const vapidKey = (FAMILY_SETTINGS.fcmVapidKey || "").trim();
+  if (!vapidKey || state.mode !== "firebase" || !app) {
+    showToast(
+      "Permiso concedido. Falta pegar fcmVapidKey en firebase-config.js para conectar Push en la nube.",
+      "peach"
+    );
+    updatePushSettingsUI();
+    return;
+  }
+
+  const btn = document.getElementById("btn-enable-push");
+  btn.disabled = true;
+  btn.textContent = "Activando…";
+
+  try {
+    const swReg =
+      state.swRegistration || (await navigator.serviceWorker.ready);
+    const { getMessaging, getToken, isSupported } = await import(
+      "https://www.gstatic.com/firebasejs/10.14.1/firebase-messaging.js"
+    );
+    const supported = await isSupported();
+    if (!supported) {
+      throw new Error("Este navegador no soporta Firebase Cloud Messaging.");
+    }
+
+    const messaging = getMessaging(app);
+    const token = await getToken(messaging, {
+      vapidKey,
+      serviceWorkerRegistration: swReg,
+    });
+    if (!token) {
+      throw new Error("No se obtuvo token FCM del navegador.");
+    }
+
+    // Guardar token en Firestore (ID determinístico para no duplicar el mismo celular)
+    const tokenDocId = token.slice(-24).replace(/[^a-zA-Z0-9_-]/g, "");
+    await setDoc(
+      doc(getFamilyRef(), "pushTokens", tokenDocId),
+      {
+        token,
+        email: state.user?.email || "",
+        platform: isIOSDevice() ? "iOS" : navigator.platform || "web",
+        updatedAt: serverTimestamp(),
+      },
+      { merge: true }
+    );
+
+    showToast("¡Notificaciones Push activadas en este celular!", "mint");
+    updatePushSettingsUI();
+  } catch (err) {
+    console.error("Error activando FCM:", err);
+    showToast(
+      `No se pudo activar Push: ${err.message || "verifica VAPID Key"}`,
+      "peach"
+    );
+  } finally {
+    btn.disabled = false;
+    updatePushSettingsUI();
+  }
+}
+
+async function sendTestLocalNotification() {
+  if (!("Notification" in window)) {
+    showToast("Tu navegador no soporta notificaciones.", "peach");
+    return;
+  }
+  const perm =
+    Notification.permission === "granted"
+      ? "granted"
+      : await Notification.requestPermission();
+  if (perm !== "granted") {
+    showToast("Acepta el permiso de notificaciones para probar.", "peach");
+    return;
+  }
+
+  const summary = getTodayPendingFeedingsSummary();
+  const body =
+    summary.totalPending > 0
+      ? `Pendiente hoy: ${summary.missingParts.join(", ")}.`
+      : "¡Todo registrado hoy! Así se verán los avisos de LuccApp.";
+
+  try {
+    const reg = state.swRegistration || (await navigator.serviceWorker.ready);
+    await reg.showNotification("🍼 LuccApp — Prueba de aviso", {
+      body,
+      icon: "./icons/icon-192.png",
+      badge: "./icons/icon-192.png",
+      tag: "luccapp-test",
+      data: { url: "./index.html#tomas" },
+    });
+    showToast("Notificación de prueba enviada", "mint");
+  } catch (_) {
+    new Notification("🍼 LuccApp — Prueba de aviso", { body });
+  }
 }
 
 function getSortedHealthLogs() {
@@ -3300,6 +4215,8 @@ function exportBackupJSON() {
     measurements: state.measurements,
     vaccines: state.vaccines,
     memories: state.memories,
+    feedingSettings: state.feedingSettings,
+    dailyFeedingsMap: state.dailyFeedingsMap,
   };
 
   const json = JSON.stringify(backup, null, 2);
@@ -4863,6 +5780,8 @@ function switchTab(tabName) {
     btn.classList.toggle("active", btn.dataset.tab === tabName);
   });
 
+  updateDailyFeedingAlertBanner();
+
   // Renderizar gráficos al entrar a Evolución para que el canvas calcule su ancho exacto
   if (tabName === "evolution") {
     requestAnimationFrame(() => renderEvolution());
@@ -5203,10 +6122,239 @@ function bindEvents() {
     showToast(`Perfil y ficha de ${name} actualizados`, "mint");
   });
 
-  // Selector superior de pestaña inicio (Citas Médicas | Fiebre y Remedios)
+  // Selector superior de pestaña inicio (Tomas | Citas | Salud)
   document.querySelectorAll("[data-home-subtab]").forEach((btn) => {
     btn.addEventListener("click", () => switchHomeSubtab(btn.dataset.homeSubtab));
   });
+
+  // Banner persistente "Ir a Tomas"
+  document
+    .getElementById("daily-feeding-alert-banner")
+    .addEventListener("click", (e) => {
+      if (e.target.closest("#btn-jump-to-feedings")) {
+        switchTab("appointments");
+        switchHomeSubtab("feedings");
+      }
+    });
+
+  // -------- TOMAS DIARIAS, GOTITAS Y NOTIFICACIONES PUSH --------
+  document
+    .getElementById("btn-feeding-settings")
+    .addEventListener("click", openFeedingSettingsModal);
+
+  document
+    .getElementById("btn-feeding-prev-day")
+    .addEventListener("click", () => {
+      state.selectedFeedingDate = addDaysToISO(
+        state.selectedFeedingDate || getTodayISO(),
+        -1
+      );
+      renderFeedings();
+    });
+
+  document
+    .getElementById("btn-feeding-next-day")
+    .addEventListener("click", () => {
+      const next = addDaysToISO(state.selectedFeedingDate || getTodayISO(), 1);
+      if (next <= getTodayISO()) {
+        state.selectedFeedingDate = next;
+        renderFeedings();
+      }
+    });
+
+  document.querySelectorAll("[data-feeding-type-btn]").forEach((btn) => {
+    btn.addEventListener("click", () =>
+      setFeedingFormType(btn.dataset.feedingTypeBtn)
+    );
+  });
+
+  document.querySelectorAll(".feeding-ml-chip").forEach((chip) => {
+    chip.addEventListener("click", () => {
+      document.getElementById("feeding-ml").value = chip.dataset.ml;
+    });
+  });
+
+  // Delegación de clics en la sub-vista Tomas y Gotitas
+  document
+    .getElementById("subtab-feedings-view")
+    .addEventListener("click", async (e) => {
+      const btn = e.target.closest("[data-action]");
+      if (!btn) return;
+      const { action, id, dropKey, date } = btn.dataset;
+      const dateISO = state.selectedFeedingDate || getTodayISO();
+      const cfg = state.feedingSettings || DEFAULT_FEEDING_SETTINGS;
+
+      if (action === "quick-formula-slot") {
+        const dayDoc = getDayFeedingDoc(dateISO);
+        const nowTime = getNowTimeHHMM();
+        const ts =
+          parseLocalDateTime(dateISO, nowTime)?.getTime() || Date.now();
+        dayDoc.feedings.push({
+          id: createId("fed"),
+          type: "formula",
+          time: nowTime,
+          timestampMs: ts,
+          ml: Number(cfg.formulaTargetMl) || 120,
+          drops: [],
+          notes: "",
+          by: state.user?.email || "",
+        });
+        await saveDayFeedingDoc(dateISO, dayDoc);
+        showToast(
+          `🍼 Fórmula (${cfg.formulaTargetMl || 120} ml) registrada · ${nowTime}`,
+          "mint"
+        );
+      } else if (action === "quick-breast") {
+        const dayDoc = getDayFeedingDoc(dateISO);
+        const nowTime = getNowTimeHHMM();
+        const ts =
+          parseLocalDateTime(dateISO, nowTime)?.getTime() || Date.now();
+        dayDoc.feedings.push({
+          id: createId("fed"),
+          type: "breast",
+          time: nowTime,
+          timestampMs: ts,
+          ml: null,
+          drops: [],
+          notes: "",
+          by: state.user?.email || "",
+        });
+        await saveDayFeedingDoc(dateISO, dayDoc);
+        showToast(`🤱 Toma de pecho registrada · ${nowTime}`, "lavender");
+      } else if (action === "open-custom-feeding") {
+        openFeedingModal(null, "formula");
+      } else if (action === "toggle-daily-drop" && dropKey) {
+        const dayDoc = getDayFeedingDoc(dateISO);
+        const prevDone = Boolean(dayDoc.drops[dropKey]?.done);
+        dayDoc.drops[dropKey] = prevDone
+          ? { done: false, time: "", by: "" }
+          : {
+              done: true,
+              time: getNowTimeHHMM(),
+              by: state.user?.email || "",
+            };
+        await saveDayFeedingDoc(dateISO, dayDoc, { syncLatest: false });
+        const def = DROP_DEFINITIONS.find((d) => d.key === dropKey);
+        showToast(
+          prevDone
+            ? `${def?.label || dropKey} desmarcada`
+            : `✓ ${def?.label || dropKey} registrada`,
+          prevDone ? "peach" : "mint"
+        );
+      } else if (action === "edit-feeding") {
+        const dayDoc = getDayFeedingDoc(dateISO);
+        const entry = dayDoc.feedings.find((f) => f.id === id);
+        if (entry) openFeedingModal(entry);
+      } else if (action === "delete-feeding") {
+        const ok = await confirmAction({
+          title: "¿Eliminar esta toma?",
+          message: "Se quitará del registro del día.",
+        });
+        if (ok) {
+          const dayDoc = getDayFeedingDoc(dateISO);
+          dayDoc.feedings = dayDoc.feedings.filter((f) => f.id !== id);
+          await saveDayFeedingDoc(dateISO, dayDoc);
+          showToast("Toma eliminada", "peach");
+        }
+      } else if (action === "select-feeding-day" && date) {
+        state.selectedFeedingDate = date;
+        renderFeedings();
+      }
+    });
+
+  document
+    .getElementById("form-feeding")
+    .addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const id = document.getElementById("feeding-id").value || null;
+      const dateISO = document.getElementById("feeding-date").value || getTodayISO();
+      const time = document.getElementById("feeding-time").value || getNowTimeHHMM();
+      const type = document.getElementById("feeding-type").value;
+      const mlVal =
+        type === "formula"
+          ? parseInt(document.getElementById("feeding-ml").value, 10) ||
+            state.feedingSettings.formulaTargetMl ||
+            120
+          : null;
+      const drops = [];
+      if (document.getElementById("feeding-drop-acevit").checked) drops.push("acevit");
+      if (document.getElementById("feeding-drop-zinc").checked) drops.push("zinc");
+      if (document.getElementById("feeding-drop-iron").checked) drops.push("iron");
+      const notes = document.getElementById("feeding-notes").value.trim();
+
+      const dayDoc = getDayFeedingDoc(dateISO);
+      const ts = parseLocalDateTime(dateISO, time)?.getTime() || Date.now();
+      const entry = {
+        id: id || createId("fed"),
+        type,
+        time,
+        timestampMs: ts,
+        ml: mlVal,
+        drops,
+        notes,
+        by: state.user?.email || "",
+      };
+
+      if (id) {
+        const idx = dayDoc.feedings.findIndex((f) => f.id === id);
+        if (idx >= 0) dayDoc.feedings[idx] = entry;
+        else dayDoc.feedings.push(entry);
+      } else {
+        dayDoc.feedings.push(entry);
+      }
+
+      // Sincronizar automáticamente las gotitas marcadas en esta toma con el checklist del día
+      drops.forEach((dropKey) => {
+        if (!dayDoc.drops[dropKey]?.done) {
+          dayDoc.drops[dropKey] = {
+            done: true,
+            time,
+            by: state.user?.email || "",
+          };
+        }
+      });
+
+      state.selectedFeedingDate = dateISO;
+      await saveDayFeedingDoc(dateISO, dayDoc);
+      closeModal("modal-feeding");
+      showToast(id ? "Toma actualizada" : "Toma guardada correctamente", "mint");
+    });
+
+  document
+    .getElementById("btn-enable-push")
+    .addEventListener("click", enablePushNotifications);
+  document
+    .getElementById("btn-test-local-push")
+    .addEventListener("click", sendTestLocalNotification);
+
+  document
+    .getElementById("form-feeding-settings")
+    .addEventListener("submit", async (e) => {
+      e.preventDefault();
+      await saveFeedingSettings({
+        formulaTargetCount:
+          parseInt(document.getElementById("cfg-formula-count").value, 10) || 2,
+        formulaTargetMl:
+          parseInt(document.getElementById("cfg-formula-ml").value, 10) || 120,
+        intervalHours:
+          parseFloat(document.getElementById("cfg-interval-hours").value) || 3,
+        dailyWrapUpHour: parseInt(
+          document.getElementById("cfg-wrapup-hour").value,
+          10
+        ),
+        quietStartHour: parseInt(
+          document.getElementById("cfg-quiet-start").value,
+          10
+        ),
+        quietEndHour: parseInt(
+          document.getElementById("cfg-quiet-end").value,
+          10
+        ),
+        morningMode: document.getElementById("cfg-morning-mode").value,
+      });
+      closeModal("modal-feeding-settings");
+      showToast("Reglas de tomas y avisos guardadas", "mint");
+    });
 
   // -------- BITÁCORA DE FIEBRE, MEDICAMENTOS Y SÍNTOMAS --------
   document
@@ -5902,11 +7050,25 @@ function registerPWA() {
     window.addEventListener("load", () => {
       navigator.serviceWorker
         .register("./sw.js", { updateViaCache: "none" })
-        .then((reg) => reg.update().catch(() => {}))
+        .then((reg) => {
+          state.swRegistration = reg;
+          reg.update().catch(() => {});
+          updatePushSettingsUI();
+        })
         .catch((err) => {
           console.warn("No se pudo registrar el Service Worker:", err);
         });
     });
+
+    // Abrir directamente "Tomas" si se entró desde una notificación Push (#tomas)
+    const handleHashRoute = () => {
+      if (window.location.hash === "#tomas") {
+        switchTab("appointments");
+        switchHomeSubtab("feedings");
+      }
+    };
+    window.addEventListener("hashchange", handleHashRoute);
+    handleHashRoute();
   }
 
   const installBtn = document.getElementById("btn-install-pwa");

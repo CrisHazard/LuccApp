@@ -48,6 +48,8 @@ export const FAMILY_SETTINGS = {
     // "mama@gmail.com",
     // "papa@gmail.com",
   ],
+  // Clave VAPID pública de Web Push (Firebase Console > Configuración > Cloud Messaging > Certificados Push web)
+  fcmVapidKey: "",
 };
 
 /**

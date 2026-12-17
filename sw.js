@@ -3,15 +3,15 @@
  * Caché básico del App Shell y librerías estáticas para carga instantánea y soporte offline.
  */
 
-const CACHE_VERSION = "luccapp-v1.7.1";
+const CACHE_VERSION = "luccapp-v1.8.0";
 const APP_SHELL_CACHE = `${CACHE_VERSION}-shell`;
 const RUNTIME_CACHE = `${CACHE_VERSION}-runtime`;
 
 const APP_SHELL_ASSETS = [
   "./",
   "./index.html",
-  "./styles.css?v=1.7.1",
-  "./app.js?v=1.7.1",
+  "./styles.css?v=1.8.0",
+  "./app.js?v=1.8.0",
   "./firebase-config.js",
   "./manifest.json",
   "./icons/icon-192.png",
@@ -124,5 +124,75 @@ self.addEventListener("fetch", (event) => {
       })
     );
   }
+});
+
+/* ============================================================================
+   NOTIFICACIONES WEB PUSH (FCM + CLOUDFLARE WORKER CRON) Y APP BADGE
+   ============================================================================ */
+
+self.addEventListener("push", (event) => {
+  let payload = {};
+  try {
+    payload = event.data ? event.data.json() : {};
+  } catch (_) {
+    payload = { notification: { title: "LuccApp", body: event.data?.text() || "" } };
+  }
+
+  const notif = payload.notification || {};
+  const data = payload.data || {};
+  const title = notif.title || data.title || "LuccApp — Recordatorio";
+  const body =
+    notif.body ||
+    data.body ||
+    "Tienes tomas o gotitas pendientes de registrar hoy.";
+  const tag = data.tag || "luccapp-feeding-reminder";
+  const url = data.url || "./index.html#tomas";
+  const badgeCount = Number(data.badgeCount);
+
+  const tasks = [
+    self.registration.showNotification(title, {
+      body,
+      icon: "./icons/icon-192.png",
+      badge: "./icons/icon-192.png",
+      tag,
+      renotify: true,
+      data: { url },
+    }),
+  ];
+
+  if (
+    self.navigator &&
+    typeof self.navigator.setAppBadge === "function" &&
+    !Number.isNaN(badgeCount)
+  ) {
+    if (badgeCount > 0) {
+      tasks.push(self.navigator.setAppBadge(badgeCount).catch(() => {}));
+    } else if (typeof self.navigator.clearAppBadge === "function") {
+      tasks.push(self.navigator.clearAppBadge().catch(() => {}));
+    }
+  }
+
+  event.waitUntil(Promise.all(tasks));
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const targetUrl = event.notification.data?.url || "./index.html#tomas";
+
+  event.waitUntil(
+    self.clients
+      .matchAll({ type: "window", includeUncontrolled: true })
+      .then((clientList) => {
+        for (const client of clientList) {
+          if (client.url.includes(self.location.origin) && "focus" in client) {
+            client.navigate(targetUrl).catch(() => {});
+            return client.focus();
+          }
+        }
+        if (self.clients.openWindow) {
+          return self.clients.openWindow(targetUrl);
+        }
+      })
+  );
 });
 
