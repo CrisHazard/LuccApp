@@ -4708,18 +4708,18 @@ function renderEvolutionMetricChart({
   }
 
   const isDark = getCurrentTheme() === "dark";
-  const tickColor = isDark ? "#94A3B8" : "#64748B";
-  const gridColor = isDark ? "rgba(51, 65, 85, 0.7)" : "#EEF2F6";
-  const pointBg = isDark ? "#1E293B" : "#FFFFFF";
-  const tooltipBg = isDark ? "#0F172A" : "#1E293B";
+  const tickColor = isDark ? "#9BB0CE" : "#64748B";
+  const gridColor = isDark ? "rgba(125, 211, 252, 0.1)" : "#EEF2F6";
+  const pointBg = isDark ? "#152238" : "#FFFFFF";
+  const tooltipBg = isDark ? "#0D1526" : "#1E293B";
   const omsOuterColor = isDark
-    ? "rgba(148, 163, 184, 0.35)"
+    ? "rgba(155, 176, 206, 0.36)"
     : "rgba(148, 163, 184, 0.55)";
   const omsMedianColor = isDark
-    ? "rgba(148, 163, 184, 0.6)"
-    : "rgba(100, 116, 139, 0.6)";
+    ? "rgba(155, 176, 206, 0.68)"
+    : "rgba(100, 116, 139, 0.62)";
   const omsBandFill = isDark
-    ? "rgba(148, 163, 184, 0.08)"
+    ? "rgba(125, 211, 252, 0.08)"
     : "rgba(148, 163, 184, 0.11)";
 
   const hasDOB = Boolean(state.babyProfile.birthDate);
@@ -4833,8 +4833,7 @@ function renderEvolutionMetricChart({
         data: chronoPoints,
         borderColor: "#FB923C",
         backgroundColor: "rgba(251, 146, 60, 0.16)",
-        borderWidth: 2.5,
-        borderDash: [6, 4],
+        borderWidth: 3,
         tension: 0.35,
         fill: false,
         pointStyle: "circle",
@@ -4858,13 +4857,39 @@ function renderEvolutionMetricChart({
             position: "bottom",
             labels: {
               color: tickColor,
-              boxWidth: 12,
-              font: { family: "Plus Jakarta Sans", size: 10, weight: "600" },
-              filter: (item) =>
-                item.text === primaryLabel ||
-                item.text === chronoLabel ||
-                item.text === "P50 OMS" ||
-                item.text === "P3 OMS",
+              usePointStyle: true,
+              pointStyle: "circle",
+              boxWidth: 8,
+              boxHeight: 8,
+              padding: 14,
+              font: { family: "Plus Jakarta Sans", size: 11, weight: "600" },
+              generateLabels: (chart) => {
+                const visibleSet = new Set([
+                  primaryLabel,
+                  chronoLabel,
+                  "P50 OMS",
+                  "P3 OMS",
+                ]);
+                return chart.data.datasets
+                  .map((ds, idx) => {
+                    if (!visibleSet.has(ds.label)) return null;
+                    const meta = chart.getDatasetMeta(idx);
+                    const isHidden = Boolean(meta.hidden);
+                    const isOMS = ds.label.includes("OMS");
+                    return {
+                      text: ds.label,
+                      datasetIndex: idx,
+                      hidden: isHidden,
+                      fontColor: tickColor,
+                      pointStyle: "circle",
+                      fillStyle: ds.borderColor,
+                      strokeStyle: ds.borderColor,
+                      lineWidth: isOMS ? 1 : 0,
+                      lineDash: [],
+                    };
+                  })
+                  .filter(Boolean);
+              },
             },
           },
           tooltip: {
@@ -5106,8 +5131,7 @@ function renderOffscreenComparisonChartPNG({
       data: chronoPoints,
       borderColor: hasPreterm ? "#EA580C" : primaryColor,
       backgroundColor: hasPreterm ? "#EA580C" : primaryColor,
-      borderWidth: hasPreterm ? 3.5 : 4,
-      borderDash: hasPreterm ? [10, 6] : [],
+      borderWidth: 4,
       tension: 0.35,
       fill: false,
       pointStyle: "circle",
@@ -5131,14 +5155,36 @@ function renderOffscreenComparisonChartPNG({
             position: "bottom",
             labels: {
               color: "#334155",
-              boxWidth: 18,
-              padding: 16,
+              usePointStyle: true,
+              pointStyle: "circle",
+              boxWidth: 10,
+              boxHeight: 10,
+              padding: 18,
               font: { family: "Helvetica, Arial, sans-serif", size: 15, weight: "bold" },
-              filter: (item) =>
-                item.text === "Edad Corregida" ||
-                item.text === "Edad Cronológica" ||
-                item.text === "P50 OMS (mediana)" ||
-                item.text === "P3 / P97 OMS",
+              generateLabels: (chart) => {
+                const visibleSet = new Set([
+                  "Edad Corregida",
+                  "Edad Cronológica",
+                  "P50 OMS (mediana)",
+                  "P3 / P97 OMS",
+                ]);
+                return chart.data.datasets
+                  .map((ds, idx) => {
+                    if (!visibleSet.has(ds.label)) return null;
+                    return {
+                      text: ds.label,
+                      datasetIndex: idx,
+                      hidden: false,
+                      fontColor: "#334155",
+                      pointStyle: "circle",
+                      fillStyle: ds.borderColor,
+                      strokeStyle: ds.borderColor,
+                      lineWidth: 0,
+                      lineDash: [],
+                    };
+                  })
+                  .filter(Boolean);
+              },
             },
           },
         },
@@ -5567,7 +5613,7 @@ function exportEvolutionChartsPDF() {
       docPdf.setFontSize(8);
       docPdf.setTextColor(100, 116, 139);
       docPdf.text(
-        "Nota: Bandas orientativas OMS (P3, P15–P85, P50 y P97 de 0 a 24 meses). La línea sólida representa Edad Corregida y la línea punteada naranja Edad Cronológica.",
+        "Nota: Bandas orientativas OMS (P3, P15–P85, P50 y P97 de 0 a 24 meses). La curva de color principal representa Edad Corregida y la curva naranja Edad Cronológica.",
         36,
         Math.min(chartY, pageHeight - 42),
         { maxWidth: pageWidth - 72 }

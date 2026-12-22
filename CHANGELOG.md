@@ -4,6 +4,15 @@ Todos los cambios relevantes de **LuccApp** se documentan en este archivo en ord
 
 ---
 
+## [v1.10.1] — 2026-12-22
+### Corregido
+- **Gráficos de Evolución OMS (en pantalla y en PDF comparativo):**
+  - La serie **Edad cronológica** ahora usa la misma línea continua sólida (`borderWidth: 3`) y círculos idénticos a **Edad corregida**, diferenciándose únicamente por su color naranjo (eliminando el trazo segmentado que generaba separación visual entre puntos).
+  - Reemplazo de los recuadros punteados defectuosos de la leyenda (`P3 OMS`, `P50 OMS`, `Edad corregida`, `Edad cronológica`) por indicadores circulares sólidos y limpios (`usePointStyle: true`, `lineDash: []`).
+  - Ajuste del relleno de puntos y cuadrícula en modo oscuro al tono azul medianoche pastel (`#152238`).
+
+---
+
 ## [v1.10.0] — 2026-12-22
 ### Añadido
 - **Capa embellecedora completa "Bebé y Gatitos" en las 4 pestañas secundarias:**
