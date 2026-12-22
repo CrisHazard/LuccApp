@@ -89,7 +89,7 @@
     <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.4/dist/jspdf.plugin.autotable.min.js"></script>
 
-    <link rel="stylesheet" href="./styles.css?v=1.9.1" />
+    <link rel="stylesheet" href="./styles.css?v=1.10.0" />
   </head>
 
   <body class="is-home bg-ivory text-ink antialiased selection:bg-skyPastel/40">
@@ -240,12 +240,12 @@
          APLICACIÓN PRINCIPAL
          ====================================================================== -->
     <div id="app-shell" class="hidden min-h-[100dvh] flex flex-col">
-      <!-- Encabezado superior fijo -->
+      <!-- Encabezado superior fijo (pestañas secundarias) -->
       <header
-        class="app-header sticky top-0 z-30 bg-ivory border-b border-pearl"
+        class="app-header sticky top-0 z-30 bg-ivory"
       >
         <div
-          class="max-w-xl mx-auto px-4 pt-1 pb-3.5 sm:py-3.5 flex items-center justify-between gap-2.5"
+          class="max-w-xl mx-auto px-4 pt-1 pb-2.5 sm:py-3 flex items-center justify-between gap-2.5"
         >
           <button
             id="btn-open-baby-profile"
@@ -306,12 +306,25 @@
               <span id="sync-badge-text" class="hidden sm:inline">En línea</span>
             </span>
 
+            <!-- Avisos / Notificaciones en header compacto -->
+            <button
+              id="btn-header-notifications"
+              type="button"
+              class="p-2 rounded-full bg-white border border-pearl text-muted hover:text-ink hover:bg-slate-50 transition"
+              title="Avisos y notificaciones de tomas"
+              aria-label="Avisos y notificaciones de tomas"
+            >
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M14.857 17.082a23.848 23.848 0 005.454-1.31A8.967 8.967 0 0118 9.75v-.7V9A6 6 0 006 9v.75a8.967 8.967 0 01-2.312 6.022c1.733.64 3.56 1.085 5.455 1.31m5.714 0a24.255 24.255 0 01-5.714 0m5.714 0a3 3 0 11-5.714 0"/>
+              </svg>
+            </button>
+
             <!-- Alternar tema claro / oscuro (preferencia por dispositivo) -->
             <button
               id="btn-theme-toggle"
               type="button"
               data-theme-toggle
-              class="p-2 rounded-xl bg-white border border-pearl text-muted hover:text-ink hover:bg-slate-50 transition"
+              class="p-2 rounded-full bg-white border border-pearl text-muted hover:text-ink hover:bg-slate-50 transition"
               title="Cambiar entre tema claro y oscuro"
               aria-label="Cambiar entre tema claro y oscuro"
             >
@@ -324,7 +337,7 @@
             <button
               id="btn-signout"
               type="button"
-              class="p-2 rounded-xl bg-white border border-pearl text-muted hover:text-ink hover:bg-slate-50 transition"
+              class="p-2 rounded-full bg-white border border-pearl text-muted hover:text-ink hover:bg-slate-50 transition"
               title="Cerrar sesión"
               aria-label="Cerrar sesión"
             >
@@ -605,7 +618,7 @@
               <button
                 id="btn-feeding-settings"
                 type="button"
-                class="btn-lavender px-3 py-2 text-xs inline-flex items-center gap-1 shrink-0"
+                class="btn-lavender btn-pill px-3.5 py-2 text-xs inline-flex items-center gap-1 shrink-0"
               >
                 <span>🔔 Avisos</span>
               </button>
@@ -682,7 +695,7 @@
               <button
                 id="btn-new-appointment"
                 type="button"
-                class="btn-primary px-4 py-2.5 text-sm inline-flex items-center gap-1.5 shrink-0"
+                class="btn-primary btn-pill px-4 py-2.5 text-sm inline-flex items-center gap-1.5 shrink-0"
               >
                 <svg
                   class="w-4 h-4"
@@ -774,7 +787,7 @@
               <button
                 id="btn-new-health"
                 type="button"
-                class="btn-primary px-4 py-2.5 text-sm inline-flex items-center gap-1.5 shrink-0"
+                class="btn-primary btn-pill px-4 py-2.5 text-sm inline-flex items-center gap-1.5 shrink-0"
               >
                 <svg
                   class="w-4 h-4"
@@ -824,20 +837,27 @@
              PESTAÑA 2: CRECIMIENTO Y FOTOS
              ================================================================ -->
         <section id="tab-growth" class="tab-panel hidden space-y-5">
-          <!-- Encabezado y botón nuevo registro -->
-          <div class="flex items-center justify-between gap-3">
-            <div>
-              <h2 class="font-display text-xl font-extrabold text-ink">
-                Crecimiento
-              </h2>
-              <p class="text-xs text-muted">
-                Peso, estatura, perímetro cefálico y recetas
-              </p>
+          <!-- Cabecera temática con ilustración Bebé y Gatito -->
+          <div class="section-banner section-banner-sky">
+            <div class="section-banner-left">
+              <img
+                src="./icons/section-growth.jpg"
+                alt="Crecimiento de Lucca"
+                class="section-illus"
+              />
+              <div class="min-w-0">
+                <h2 class="font-display text-xl font-extrabold text-ink leading-tight">
+                  Crecimiento
+                </h2>
+                <p class="text-xs text-muted mt-0.5 leading-snug">
+                  Peso, estatura, P. cefálico y recetas
+                </p>
+              </div>
             </div>
             <button
               id="btn-new-growth"
               type="button"
-              class="btn-primary px-4 py-2.5 text-sm inline-flex items-center gap-1.5 shrink-0"
+              class="btn-primary btn-pill px-4 py-2.5 text-xs sm:text-sm inline-flex items-center gap-1.5 shrink-0"
             >
               <svg
                 class="w-4 h-4"
@@ -863,7 +883,7 @@
           <div class="pastel-card p-4 space-y-3">
             <div class="relative">
               <svg
-                class="w-4 h-4 text-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                class="w-4 h-4 text-muted absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none"
                 fill="none"
                 stroke="currentColor"
                 stroke-width="2"
@@ -878,7 +898,7 @@
               <input
                 id="growth-search-input"
                 type="search"
-                class="pastel-input pl-10 py-2.5 text-sm"
+                class="pastel-input pastel-input-pill pl-10 py-2.5 text-sm"
                 placeholder="Buscar en observaciones, lugar o notas…"
               />
             </div>
@@ -918,33 +938,39 @@
               </button>
             </div>
 
-            <!-- Filtro de rango de fechas -->
-            <div class="grid grid-cols-2 gap-2.5 pt-1">
-              <div>
-                <label
-                  for="growth-date-from"
-                  class="block text-[11px] font-semibold text-muted mb-1"
-                  >Desde</label
-                >
-                <input
-                  id="growth-date-from"
-                  type="date"
-                  class="pastel-input py-2 text-xs"
-                />
+            <!-- Filtro de rango de fechas colapsable (mantiene la vista despejada) -->
+            <details class="growth-date-details">
+              <summary>
+                <span>📅 Filtrar por fechas</span>
+                <span class="details-chevron" aria-hidden="true">▾</span>
+              </summary>
+              <div class="grid grid-cols-2 gap-2.5 pt-2.5">
+                <div>
+                  <label
+                    for="growth-date-from"
+                    class="block text-[11px] font-semibold text-muted mb-1"
+                    >Desde</label
+                  >
+                  <input
+                    id="growth-date-from"
+                    type="date"
+                    class="pastel-input py-2 text-xs"
+                  />
+                </div>
+                <div>
+                  <label
+                    for="growth-date-to"
+                    class="block text-[11px] font-semibold text-muted mb-1"
+                    >Hasta</label
+                  >
+                  <input
+                    id="growth-date-to"
+                    type="date"
+                    class="pastel-input py-2 text-xs"
+                  />
+                </div>
               </div>
-              <div>
-                <label
-                  for="growth-date-to"
-                  class="block text-[11px] font-semibold text-muted mb-1"
-                  >Hasta</label
-                >
-                <input
-                  id="growth-date-to"
-                  type="date"
-                  class="pastel-input py-2 text-xs"
-                />
-              </div>
-            </div>
+            </details>
 
             <div
               id="growth-filter-status"
@@ -969,20 +995,27 @@
              PESTAÑA 3: VACUNAS
              ================================================================ -->
         <section id="tab-vaccines" class="tab-panel hidden space-y-5">
-          <!-- Encabezado y botón nueva vacuna -->
-          <div class="flex items-center justify-between gap-3">
-            <div>
-              <h2 class="font-display text-xl font-extrabold text-ink">
-                Vacunas
-              </h2>
-              <p class="text-xs text-muted">
-                Calendario de dosis pendientes y aplicadas
-              </p>
+          <!-- Cabecera temática con ilustración Gatito Enfermero -->
+          <div class="section-banner section-banner-mint">
+            <div class="section-banner-left">
+              <img
+                src="./icons/section-vaccines.jpg"
+                alt="Calendario de vacunas"
+                class="section-illus"
+              />
+              <div class="min-w-0">
+                <h2 class="font-display text-xl font-extrabold text-ink leading-tight">
+                  Vacunas
+                </h2>
+                <p class="text-xs text-muted mt-0.5 leading-snug">
+                  Calendario de dosis y escudo protector
+                </p>
+              </div>
             </div>
             <button
               id="btn-new-vaccine"
               type="button"
-              class="btn-primary px-4 py-2.5 text-sm inline-flex items-center gap-1.5 shrink-0"
+              class="btn-primary btn-pill px-4 py-2.5 text-xs sm:text-sm inline-flex items-center gap-1.5 shrink-0"
             >
               <svg
                 class="w-4 h-4"
@@ -997,7 +1030,7 @@
                   d="M12 4.5v15m7.5-7.5h-15"
                 />
               </svg>
-              <span>Nueva vacuna</span>
+              <span>Nueva</span>
             </button>
           </div>
 
@@ -1052,18 +1085,26 @@
              PESTAÑA 4: EVOLUCIÓN, RESUMEN RÁPIDO Y PDF
              ================================================================ -->
         <section id="tab-evolution" class="tab-panel hidden space-y-5">
-          <div class="flex items-start justify-between gap-2">
-            <div>
-              <h2 class="font-display text-xl font-extrabold text-ink">
-                Evolución y Reportes
-              </h2>
-              <p class="text-xs text-muted">
-                Curvas con referencia OMS (0–24m), compartir, PDF y respaldo
-              </p>
+          <!-- Cabecera temática con ilustración Estrellas y Crecimiento -->
+          <div class="section-banner section-banner-lavender">
+            <div class="section-banner-left">
+              <img
+                src="./icons/section-evolution.jpg"
+                alt="Evolución y curvas OMS"
+                class="section-illus"
+              />
+              <div class="min-w-0">
+                <h2 class="font-display text-xl font-extrabold text-ink leading-tight">
+                  Evolución
+                </h2>
+                <p class="text-xs text-muted mt-0.5 leading-snug">
+                  Curvas OMS (0–24m), compartir y PDFs
+                </p>
+              </div>
             </div>
             <span
               id="oms-sex-pill"
-              class="text-[11px] font-bold px-2.5 py-1 rounded-full bg-skySoft border border-skyPastel/60 text-inkDark shrink-0"
+              class="text-[11px] font-extrabold px-3 py-1.5 rounded-full bg-white/85 border border-lavender/50 text-inkDark shrink-0"
             >
               OMS Niño
             </span>
@@ -1072,26 +1113,26 @@
           <!-- Selector Edad Corregida vs Cronológica vs Comparar para curvas OMS (visible si es prematuro) -->
           <div
             id="oms-age-mode-bar"
-            class="hidden pastel-card p-1.5 grid grid-cols-3 gap-1"
+            class="hidden home-subtab-bar grid grid-cols-3 gap-1"
           >
             <button
               type="button"
               data-oms-age-mode="corrected"
-              class="home-subtab-btn active py-2 px-2 rounded-2xl text-[11px] sm:text-xs font-extrabold transition"
+              class="home-subtab-btn active py-2 px-2 text-[11px] sm:text-xs font-extrabold transition"
             >
               Corregida
             </button>
             <button
               type="button"
               data-oms-age-mode="chronological"
-              class="home-subtab-btn py-2 px-2 rounded-2xl text-[11px] sm:text-xs font-extrabold transition"
+              class="home-subtab-btn py-2 px-2 text-[11px] sm:text-xs font-extrabold transition"
             >
               Cronológica
             </button>
             <button
               type="button"
               data-oms-age-mode="compare"
-              class="home-subtab-btn py-2 px-2 rounded-2xl text-[11px] sm:text-xs font-extrabold transition"
+              class="home-subtab-btn py-2 px-2 text-[11px] sm:text-xs font-extrabold transition"
             >
               Comparar
             </button>
@@ -1271,19 +1312,27 @@
              PESTAÑA 5: RECUERDOS (ÁLBUM DE MOMENTOS FAMILIARES)
              ================================================================ -->
         <section id="tab-memories" class="tab-panel hidden space-y-5">
-          <div class="flex items-center justify-between gap-3">
-            <div>
-              <h2 class="font-display text-xl font-extrabold text-ink">
-                Recuerdos
-              </h2>
-              <p class="text-xs text-muted">
-                Álbum familiar de momentos especiales y cotidianos
-              </p>
+          <!-- Cabecera temática con ilustración Bebé, Gatitos y Cámara -->
+          <div class="section-banner section-banner-peach">
+            <div class="section-banner-left">
+              <img
+                src="./icons/section-memories.jpg"
+                alt="Álbum de recuerdos"
+                class="section-illus"
+              />
+              <div class="min-w-0">
+                <h2 class="font-display text-xl font-extrabold text-ink leading-tight">
+                  Recuerdos
+                </h2>
+                <p class="text-xs text-muted mt-0.5 leading-snug">
+                  Álbum de momentos especiales en familia
+                </p>
+              </div>
             </div>
             <button
               id="btn-new-memory"
               type="button"
-              class="btn-primary px-4 py-2.5 text-sm inline-flex items-center gap-1.5 shrink-0"
+              class="btn-primary btn-pill px-4 py-2.5 text-xs sm:text-sm inline-flex items-center gap-1.5 shrink-0"
             >
               <svg
                 class="w-4 h-4"
@@ -1307,7 +1356,7 @@
             <div class="flex items-center gap-2">
               <div class="relative flex-1">
                 <svg
-                  class="w-4 h-4 text-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                  class="w-4 h-4 text-muted absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none"
                   fill="none"
                   stroke="currentColor"
                   stroke-width="2"
@@ -1322,13 +1371,13 @@
                 <input
                   id="memories-search-input"
                   type="search"
-                  class="pastel-input pl-10 py-2.5 text-sm"
+                  class="pastel-input pastel-input-pill pl-10 py-2.5 text-sm"
                   placeholder="Buscar recuerdo por título o historia…"
                 />
               </div>
               <span
                 id="memories-count-badge"
-                class="text-xs font-bold px-3 py-2 rounded-2xl bg-lavenderSoft text-[#5B21B6] border border-lavender/50 shrink-0"
+                class="text-xs font-extrabold px-3 py-2 rounded-full bg-lavenderSoft text-[#5B21B6] border border-lavender/50 shrink-0"
                 >0 fotos</span
               >
             </div>
@@ -3291,6 +3340,6 @@
     </div>
 
     <!-- Script principal modular ES6+ -->
-    <script type="module" src="./app.js?v=1.9.1"></script>
+    <script type="module" src="./app.js?v=1.10.0"></script>
   </body>
 </html>

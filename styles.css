@@ -375,10 +375,14 @@ body.is-home .app-main {
   background-color: var(--primary-pastel);
   color: var(--primary-ink);
   font-weight: 700;
-  border-radius: 1rem;
+  border-radius: 1.15rem;
   transition: transform 0.15s ease, background-color 0.2s ease,
     box-shadow 0.2s ease;
   box-shadow: 0 6px 18px -6px rgba(56, 189, 248, 0.48);
+}
+
+.btn-pill {
+  border-radius: 9999px !important;
 }
 
 .btn-primary:hover {
@@ -394,7 +398,7 @@ body.is-home .app-main {
   color: var(--text-main);
   border: 1px solid var(--border-pearl);
   font-weight: 600;
-  border-radius: 1rem;
+  border-radius: 1.15rem;
   transition: background-color 0.2s ease, transform 0.15s ease;
 }
 
@@ -409,9 +413,9 @@ body.is-home .app-main {
 .btn-lavender {
   background-color: var(--secondary-soft);
   color: #4c1d95;
-  border: 1px solid rgba(196, 181, 253, 0.65);
+  border: 1px solid rgba(196, 181, 253, 0.5);
   font-weight: 600;
-  border-radius: 0.95rem;
+  border-radius: 1.1rem;
   transition: background-color 0.2s ease, transform 0.15s ease;
 }
 
@@ -422,9 +426,9 @@ body.is-home .app-main {
 .btn-mint {
   background-color: var(--accent-mint-soft);
   color: #14532d;
-  border: 1px solid rgba(134, 239, 172, 0.72);
+  border: 1px solid rgba(134, 239, 172, 0.58);
   font-weight: 600;
-  border-radius: 0.95rem;
+  border-radius: 1.1rem;
   transition: background-color 0.2s ease, transform 0.15s ease;
 }
 
@@ -435,9 +439,9 @@ body.is-home .app-main {
 .btn-peach {
   background-color: var(--alert-peach-soft);
   color: #7c2d12;
-  border: 1px solid rgba(253, 186, 116, 0.72);
+  border: 1px solid rgba(253, 186, 116, 0.6);
   font-weight: 600;
-  border-radius: 0.95rem;
+  border-radius: 1.1rem;
   transition: background-color 0.2s ease, transform 0.15s ease;
 }
 
@@ -445,12 +449,158 @@ body.is-home .app-main {
   background-color: #ffedd5;
 }
 
+/* ============================================================================
+   CABECERAS TEMÁTICAS COMPACTAS CON MINI ILUSTRACIÓN (BEBÉ Y GATITOS)
+   ============================================================================ */
+
+.section-banner {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.85rem;
+  padding: 0.9rem 1rem;
+  border-radius: 1.75rem;
+  border: 1px solid rgba(255, 255, 255, 0.8);
+  overflow: hidden;
+  box-shadow: 0 12px 30px -16px rgba(15, 23, 42, 0.14),
+    0 2px 6px rgba(15, 23, 42, 0.03);
+}
+
+.section-banner::after {
+  content: "✦";
+  position: absolute;
+  top: 0.45rem;
+  right: 0.85rem;
+  font-size: 0.72rem;
+  opacity: 0.35;
+  color: #38bdf8;
+  pointer-events: none;
+}
+
+.section-banner-sky {
+  background: linear-gradient(135deg, #e0f2fe 0%, #f0fdf4 62%, #ffffff 100%);
+  border-color: rgba(125, 211, 252, 0.42);
+}
+
+.section-banner-mint {
+  background: linear-gradient(135deg, #dcfce7 0%, #eef8ff 64%, #ffffff 100%);
+  border-color: rgba(134, 239, 172, 0.48);
+}
+
+.section-banner-lavender {
+  background: linear-gradient(135deg, #ede9fe 0%, #eef8ff 64%, #ffffff 100%);
+  border-color: rgba(196, 181, 253, 0.45);
+}
+
+.section-banner-peach {
+  background: linear-gradient(135deg, #ffedd5 0%, #f5f3ff 64%, #ffffff 100%);
+  border-color: rgba(253, 186, 116, 0.48);
+}
+
+.section-banner-left {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  min-width: 0;
+  flex: 1;
+}
+
+.section-illus {
+  width: 58px;
+  height: 58px;
+  border-radius: 1.25rem;
+  object-fit: cover;
+  flex-shrink: 0;
+  border: 2.5px solid rgba(255, 255, 255, 0.92);
+  box-shadow: 0 8px 20px -8px rgba(15, 23, 42, 0.24);
+  background-color: var(--surface-2);
+}
+
+/* Superficies suaves sin efecto "caja dentro de caja" */
+.soft-metric-bubble {
+  border-radius: 1.45rem;
+  padding: 0.85rem 0.65rem;
+  text-align: center;
+  border: 1px solid transparent;
+  box-shadow: 0 8px 22px -14px rgba(15, 23, 42, 0.1);
+}
+
+.memory-card {
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-pearl);
+  border-radius: 1.55rem;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 10px 26px -14px rgba(15, 23, 42, 0.12);
+  transition: transform 0.16s ease, box-shadow 0.2s ease;
+}
+
+.memory-card:active {
+  transform: scale(0.985);
+}
+
+.memory-glass-tag {
+  background: rgba(255, 255, 255, 0.84);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  color: #1e293b;
+  border: 1px solid rgba(255, 255, 255, 0.7);
+}
+
+/* Filtro de fechas colapsable en Crecimiento */
+.growth-date-details summary {
+  list-style: none;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.36rem 0.78rem;
+  border-radius: 9999px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  background-color: var(--surface-2);
+  transition: background-color 0.18s ease, color 0.18s ease;
+}
+
+.growth-date-details summary::-webkit-details-marker {
+  display: none;
+}
+
+.growth-date-details[open] summary {
+  color: var(--text-main);
+  background-color: var(--primary-soft);
+}
+
+.growth-date-details .details-chevron {
+  transition: transform 0.2s ease;
+  font-size: 0.7rem;
+}
+
+.growth-date-details[open] .details-chevron {
+  transform: rotate(180deg);
+}
+
+/* Suavizar bloques internos dentro de tarjetas (menos bordes duros anidados) */
+.pastel-card-lavender .bg-white\/75,
+.pastel-card-lavender .bg-white\/70,
+.pastel-card-lavender .bg-white\/90,
+.pastel-card-lavender .bg-white\/80 {
+  border-color: rgba(196, 181, 253, 0.22) !important;
+}
+
+.pastel-card .bg-ivory {
+  border-color: rgba(148, 163, 184, 0.16) !important;
+}
+
 /* Inputs designed to prevent iOS Safari auto-zoom (font-size >= 16px) */
 .pastel-input {
   width: 100%;
-  background-color: #f8fbff;
-  border: 1px solid rgba(148, 163, 184, 0.32);
-  border-radius: 1rem;
+  background-color: #f4f8fd;
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  border-radius: 1.1rem;
   padding: 0.72rem 0.95rem;
   font-size: 16px;
   color: var(--text-main);
@@ -458,6 +608,10 @@ body.is-home .app-main {
     background-color 0.2s ease;
   appearance: none;
   -webkit-appearance: none;
+}
+
+.pastel-input-pill {
+  border-radius: 9999px !important;
 }
 
 .pastel-input:focus {
@@ -760,6 +914,93 @@ html[data-theme="dark"] .hero-streak-pill {
   border-color: rgba(125, 211, 252, 0.24);
   color: #f1f6fc;
   box-shadow: 0 8px 22px -8px rgba(4, 9, 20, 0.55);
+}
+
+/* Cabeceras temáticas en Azul Medianoche Pastel */
+html[data-theme="dark"] .section-banner {
+  box-shadow: 0 14px 34px -16px rgba(4, 9, 20, 0.72);
+}
+
+html[data-theme="dark"] .section-banner::after {
+  color: #fef08a;
+  opacity: 0.55;
+}
+
+html[data-theme="dark"] .section-banner-sky {
+  background: linear-gradient(
+    135deg,
+    rgba(56, 189, 248, 0.2) 0%,
+    rgba(134, 239, 172, 0.1) 55%,
+    #152238 100%
+  );
+  border-color: rgba(125, 211, 252, 0.24);
+}
+
+html[data-theme="dark"] .section-banner-mint {
+  background: linear-gradient(
+    135deg,
+    rgba(134, 239, 172, 0.2) 0%,
+    rgba(125, 211, 252, 0.1) 58%,
+    #152238 100%
+  );
+  border-color: rgba(134, 239, 172, 0.24);
+}
+
+html[data-theme="dark"] .section-banner-lavender {
+  background: linear-gradient(
+    135deg,
+    rgba(196, 181, 253, 0.22) 0%,
+    rgba(125, 211, 252, 0.11) 58%,
+    #152238 100%
+  );
+  border-color: rgba(196, 181, 253, 0.26);
+}
+
+html[data-theme="dark"] .section-banner-peach {
+  background: linear-gradient(
+    135deg,
+    rgba(253, 186, 116, 0.2) 0%,
+    rgba(196, 181, 253, 0.13) 58%,
+    #152238 100%
+  );
+  border-color: rgba(253, 186, 116, 0.26);
+}
+
+html[data-theme="dark"] .section-illus {
+  border-color: rgba(125, 211, 252, 0.32);
+  box-shadow: 0 10px 24px -10px rgba(4, 9, 20, 0.7);
+}
+
+html[data-theme="dark"] .memory-card {
+  background-color: var(--bg-card);
+  border-color: var(--border-pearl);
+  box-shadow: 0 12px 30px -14px rgba(4, 9, 20, 0.65);
+}
+
+html[data-theme="dark"] .memory-glass-tag {
+  background: rgba(13, 21, 38, 0.72);
+  color: #f1f6fc;
+  border-color: rgba(125, 211, 252, 0.24);
+}
+
+html[data-theme="dark"] .growth-date-details summary {
+  background-color: var(--surface-2);
+  color: var(--text-muted);
+}
+
+html[data-theme="dark"] .growth-date-details[open] summary {
+  background-color: rgba(125, 211, 252, 0.18);
+  color: #e0f2fe;
+}
+
+/* Suavizar bloques internos en modo noche (sin efecto caja dentro de caja) */
+html[data-theme="dark"] .pastel-card-lavender .bg-white\/75,
+html[data-theme="dark"] .pastel-card-lavender .bg-white\/70,
+html[data-theme="dark"] .pastel-card-lavender .bg-white\/90,
+html[data-theme="dark"] .pastel-card-lavender .bg-white\/80,
+html[data-theme="dark"] .pastel-card .bg-ivory {
+  background-color: rgba(13, 22, 40, 0.5) !important;
+  border-color: rgba(125, 211, 252, 0.08) !important;
 }
 
 /* Tarjetas en Azul Medianoche Pastel */

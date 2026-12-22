@@ -3510,7 +3510,7 @@ function renderGrowth() {
     latest && prev ? Number((latest.height - prev.height).toFixed(1)) : null;
 
   summaryEl.innerHTML = `
-    <div class="pastel-card p-3.5 text-center bg-skySoft/60 border-skyPastel/60">
+    <div class="soft-metric-bubble bg-skySoft/80 border-skyPastel/50">
       <span class="block text-[11px] font-semibold text-muted">Último peso</span>
       <span class="block font-display text-lg font-extrabold text-ink mt-0.5">
         ${latest ? `${Number(latest.weight).toFixed(2)} kg` : "--"}
@@ -3528,7 +3528,7 @@ function renderGrowth() {
       </span>
     </div>
 
-    <div class="pastel-card p-3.5 text-center bg-lavenderSoft/70 border-lavender/60">
+    <div class="soft-metric-bubble bg-lavenderSoft/80 border-lavender/50">
       <span class="block text-[11px] font-semibold text-muted">Estatura</span>
       <span class="block font-display text-lg font-extrabold text-ink mt-0.5">
         ${latest ? `${Number(latest.height).toFixed(1)} cm` : "--"}
@@ -3546,7 +3546,7 @@ function renderGrowth() {
       </span>
     </div>
 
-    <div class="pastel-card p-3.5 text-center bg-mintSoft/80 border-mint/70">
+    <div class="soft-metric-bubble bg-mintSoft/80 border-mint/60">
       <span class="block text-[11px] font-semibold text-muted">P. Cefálico</span>
       <span class="block font-display text-lg font-extrabold text-ink mt-0.5">
         ${
@@ -3810,23 +3810,23 @@ function renderVaccines() {
     }
   }
 
-  // Tarjeta de progreso
+  // Tarjeta de progreso (cápsula suave con brillo pastel)
   document.getElementById("vaccines-progress-card").innerHTML = `
-    <div class="flex items-center justify-between text-xs mb-2">
-      <div class="flex items-center gap-2">
-        <span class="px-2.5 py-1 rounded-full bg-mintSoft border border-mint text-[#14532D] font-bold">
-          ${applied} Aplicadas
+    <div class="flex items-center justify-between text-xs mb-2.5">
+      <div class="flex items-center gap-2 flex-wrap">
+        <span class="px-3 py-1 rounded-full bg-mintSoft text-[#14532D] font-extrabold">
+          ✓ ${applied} Aplicadas
         </span>
-        <span class="px-2.5 py-1 rounded-full bg-peachSoft border border-peach text-[#7C2D12] font-bold">
-          ${pending} Pendientes
+        <span class="px-3 py-1 rounded-full bg-peachSoft text-[#7C2D12] font-extrabold">
+          ⏳ ${pending} Pendientes
         </span>
       </div>
-      <span class="font-extrabold text-ink">${pct}%</span>
+      <span class="font-display text-base font-extrabold text-ink">${pct}%</span>
     </div>
-    <div class="w-full h-2.5 rounded-full bg-slate-100 overflow-hidden">
+    <div class="w-full h-3 rounded-full bg-slate-100 overflow-hidden p-0.5">
       <div
-        class="h-full rounded-full transition-all duration-300"
-        style="width: ${pct}%; background: linear-gradient(90deg, #86EFAC 0%, #7DD3FC 100%);"
+        class="h-full rounded-full transition-all duration-500"
+        style="width: ${pct}%; background: linear-gradient(90deg, #86EFAC 0%, #7DD3FC 100%); box-shadow: 0 0 10px rgba(125, 211, 252, 0.45);"
       ></div>
     </div>
   `;
@@ -4081,6 +4081,11 @@ function renderMemories() {
     if (loadMoreWrap) loadMoreWrap.classList.add("hidden");
     grid.innerHTML = `
       <div class="col-span-2 pastel-card-lavender p-6 text-center space-y-3">
+        <img
+          src="./icons/section-memories.jpg"
+          alt="Recuerdos"
+          class="w-20 h-20 rounded-3xl mx-auto object-cover border-2 border-white/80 shadow-md"
+        />
         <p class="font-display text-base font-extrabold text-ink">
           Tu álbum de recuerdos está listo
         </p>
@@ -4092,7 +4097,7 @@ function renderMemories() {
         <button
           type="button"
           id="btn-empty-new-memory"
-          class="btn-primary px-4 py-2.5 text-xs"
+          class="btn-primary btn-pill px-5 py-2.5 text-xs"
         >
           📷 Guardar primer recuerdo
         </button>
@@ -4127,7 +4132,7 @@ function renderMemories() {
       const age = calculateBabyAge(state.babyProfile.birthDate, mem.date);
       const tag = mem.tag || "Familia";
       return `
-        <article class="pastel-card overflow-hidden flex flex-col">
+        <article class="memory-card">
           <button
             type="button"
             data-action="view-memory-photo"
@@ -4140,19 +4145,19 @@ function renderMemories() {
               class="w-full h-full object-cover group-hover:scale-105 transition duration-300"
               loading="lazy"
             />
-            <span class="absolute top-2 left-2 px-2 py-0.5 rounded-full text-[10px] font-bold bg-white/90 text-ink shadow-sm border border-pearl">
+            <span class="memory-glass-tag absolute top-2.5 left-2.5 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold shadow-sm">
               ${escapeHTML(tag)}
             </span>
             ${
               age?.valid
-                ? `<span class="absolute bottom-2 left-2 right-2 w-fit max-w-[calc(100%-1rem)] truncate px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-900/75 text-white backdrop-blur-sm">
+                ? `<span class="absolute bottom-2.5 left-2.5 right-2.5 w-fit max-w-[calc(100%-1.25rem)] truncate px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-900/75 text-white backdrop-blur-sm">
                     ${escapeHTML(age.text)}
                   </span>`
                 : ""
             }
           </button>
 
-          <div class="p-3 flex-1 flex flex-col justify-between gap-2">
+          <div class="p-3.5 flex-1 flex flex-col justify-between gap-2">
             <div>
               <h4 class="font-display text-sm font-extrabold text-ink leading-snug line-clamp-1">
                 ${escapeHTML(mem.title || "Momento especial")}
@@ -4169,12 +4174,12 @@ function renderMemories() {
               }
             </div>
 
-            <div class="flex items-center justify-end gap-1 pt-1 border-t border-pearl">
+            <div class="flex items-center justify-end gap-1 pt-1">
               <button
                 type="button"
                 data-action="edit-memory"
                 data-id="${escapeHTML(mem.id)}"
-                class="px-2 py-1 rounded-lg text-[11px] font-semibold text-muted hover:bg-slate-100 hover:text-ink"
+                class="px-2.5 py-1 rounded-full text-[11px] font-semibold text-muted hover:bg-slate-100 hover:text-ink"
               >
                 Editar
               </button>
@@ -4182,7 +4187,7 @@ function renderMemories() {
                 type="button"
                 data-action="delete-memory"
                 data-id="${escapeHTML(mem.id)}"
-                class="px-2 py-1 rounded-lg text-[11px] font-semibold text-rose-500 hover:bg-rose-50"
+                class="px-2.5 py-1 rounded-full text-[11px] font-semibold text-rose-500 hover:bg-rose-50"
               >
                 Eliminar
               </button>
@@ -6359,6 +6364,9 @@ function bindEvents() {
     .addEventListener("click", openFeedingSettingsModal);
   document
     .getElementById("btn-hero-notifications")
+    .addEventListener("click", openFeedingSettingsModal);
+  document
+    .getElementById("btn-header-notifications")
     .addEventListener("click", openFeedingSettingsModal);
 
   const jumpHeroToFeedings = () => {

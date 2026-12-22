@@ -4,6 +4,20 @@ Todos los cambios relevantes de **LuccApp** se documentan en este archivo en ord
 
 ---
 
+## [v1.10.0] — 2026-12-22
+### Añadido
+- **Capa embellecedora completa "Bebé y Gatitos" en las 4 pestañas secundarias:**
+  - Cabeceras temáticas compactas (`.section-banner`) con degradados pastel Día/Noche, destellos suaves y **4 mini ilustraciones kawaii a juego** (`icons/section-growth.jpg`, `icons/section-vaccines.jpg`, `icons/section-evolution.jpg` y `icons/section-memories.jpg`, ~57 KB en total).
+  - Acceso directo a notificaciones (`🔔`) también en el encabezado compacto de pestañas secundarias.
+- **Filtro de fechas colapsable en *Crecimiento*** (`📅 Filtrar por fechas ▾`) para despejar el panel de búsqueda sin perder funcionalidad.
+
+### Cambiado
+- **Eliminación del efecto "caja dentro de caja":** bordes internos suavizados en tarjetas de Citas, Crecimiento y Vacunas, botones principales y buscadores estilizados en píldora (`rounded-full`) y encabezado compacto sin línea divisoria dura.
+- **Métricas y galería renovadas:** burbujas suaves de métricas en *Crecimiento*, barra de progreso tipo cápsula con brillo pastel en *Vacunas*, selector *Corregida / Cronológica / Comparar* en formato píldora en *Evolución* y tarjetas modernas con etiquetas de vidrio esmerilado en *Recuerdos*.
+- Caché offline del Service Worker actualizada a `luccapp-v1.10.0` incluyendo las 4 mini ilustraciones.
+
+---
+
 ## [v1.9.1] — 2026-12-22
 ### Corregido
 - **Descarga y guardado de fotos en iPhone PWA / Safari y navegadores:** el botón del visor de fotos (usado en *Vacunas*, *Citas Médicas*, *Crecimiento* y *Recuerdos*) ahora convierte la imagen Base64 a un `Blob`/`File` real de forma síncrona. En iOS abre la hoja nativa con **"Guardar imagen"** directo en la galería de Fotos (resolviendo el bloqueo de Safari a enlaces `data:` en modo PWA), y en PC/Android ejecuta una descarga directa mediante `Blob URL`.
