@@ -1,6 +1,6 @@
 # Historial de Cambios — LuccApp
 
-Todos los cambios relevantes de **LuccApp** se documentan en este archivo en orden cronológico inverso.
+Todos los cambios relevantes de **LuccApp** se documentan en este archivo en orden cronológico inverso, desde la primera versión funcional (`v1.0.0`) hasta la versión actual.
 
 ---
 
@@ -73,13 +73,68 @@ Todos los cambios relevantes de **LuccApp** se documentan en este archivo en ord
 ---
 
 ## [v1.6.1] — 2026-12-14
-### Añadido (Lanzamiento base en repositorio)
-- PWA completa mobile-first con estética pastel y alternancia de **tema claro / oscuro** por dispositivo.
-- **Autenticación con Google** + sincronización en tiempo real en **Cloud Firestore** restringida por correos autorizados + **Modo Prueba Local**.
-- **Perfil del bebé** con cálculo de **edad cronológica y edad corregida** (prematuridad con cálculo bidireccional semanas+días ↔ FPP) y **Ficha Rápida de Emergencia** con llamadas `tel:`.
-- **Citas Médicas** con diferenciación de paciente (*Mi Lucca* / *Mi Chechi*), cuenta regresiva, checklist editable, fotos adjuntas y exportación `.ics` con alarma 24h antes (`VALARM`).
-- **Bitácora de Fiebre, Medicamentos y Síntomas** con cálculo de próxima dosis.
-- **Crecimiento y Fotos** con compresión Canvas client-side, búsqueda y filtros.
-- **Calendario de Vacunas** con estados, esquema sugerido, alertas y `.ics`.
-- **Evolución OMS (0–24 meses)**, compartir por Web Share API, exportación a **PDF del Historial Médico Completo** y respaldo **JSON**.
-- **Álbum "Recuerdos"** paginado en lotes de 12 fotos.
+### Añadido
+- Sección diferenciada de citas de pareja en el **PDF de Historial Médico y Vacunación** y etiquetas personalizadas (*Mi Lucca* / *Mi Chechi*).
+- Inicialización del repositorio Git público de portafolio (`.gitignore`, `README.md` y plantillas `*.example*` sin credenciales).
+
+---
+
+## [v1.6.0] — 2026-12-14
+### Añadido
+- **Diferenciación de citas por paciente** (bebé vs. pareja): selector de paciente en el formulario de citas, etiquetas visuales distintivas, chips de filtro rápido y omisión automática del cálculo de edades pediátricas en citas de pareja.
+
+---
+
+## [v1.5.0] — 2026-12-14
+### Añadido
+- **Soporte para bebés prematuros (Edad Cronológica + Edad Corregida):**
+  - Cálculo bidireccional automático entre edad gestacional (`semanas + días`) y Fecha Probable de Parto (FPP, 40 semanas = 280 días).
+  - Visualización de ambas edades en encabezado, citas, controles de crecimiento, recuerdos y PDF, manteniendo el calendario de vacunas referenciado por edad cronológica según guía clínica.
+  - Selector *Edad Corregida / Edad Cronológica* en los gráficos de curvas OMS.
+
+---
+
+## [v1.4.0] — 2026-12-14
+### Añadido
+- **Ficha Rápida de Emergencia:** grupo sanguíneo, RUT/ID médico, previsión, alergias y contactos médicos con llamada en 1 toque (`tel:`).
+- **Bitácora de Fiebre, Medicamentos y Síntomas** integrada en *Inicio* con filtros, tiempo relativo (*"Hace 2h 15m"*) y cálculo de próxima dosis estimada.
+- **Curvas de referencia OMS (0–24 meses)** de Peso, Estatura y Perímetro Cefálico (P3, P15, P50, P85, P97 según sexo).
+- Alertas de vacunas atrasadas o próximas (≤ 7 días) y carga rápida de esquema inicial sugerido.
+- **Web Share API** (`navigator.share`) para compartir resumen médico, **respaldo completo en JSON** y **paginación de Recuerdos** (lotes de 12 fotos) para optimizar cuotas del plan gratuito.
+
+---
+
+## [v1.3.0] — 2026-12-14
+### Añadido
+- Captura de fotos con cámara y selección de galería (comprimidas en el cliente vía Canvas) extendidas a **Citas Médicas** (órdenes/comprobantes) y **Vacunas** (carné).
+- Nueva 5ª pestaña **Álbum "Recuerdos"**: galería familiar de momentos cotidianos con categorías, buscador, edad del bebé en la fecha de la foto y visor en pantalla completa.
+
+---
+
+## [v1.2.0] — 2026-12-14
+### Corregido
+- Versionado de assets por query string (`styles.css?v=...`, `app.js?v=...`) y recarga sin caché HTTP (`cache: "no-cache"`) en `sw.js` para resolver el caché agresivo de hojas de estilo en Safari iOS (ventana normal).
+
+---
+
+## [v1.1.1] — 2026-12-14
+### Cambiado
+- Estrategia *Network-First* para archivos locales en `sw.js` y cabeceras `Cache-Control: no-cache` en `firebase.json` para propagar actualizaciones de la PWA de forma inmediata.
+
+---
+
+## [v1.1.0] — 2026-12-14
+### Añadido
+- **Alternancia de tema claro / oscuro pastel suave** guardada por dispositivo (`localStorage`), con detección inicial de preferencia del sistema (`prefers-color-scheme`) y adaptación automática de gráficos `Chart.js`.
+
+---
+
+## [v1.0.0] — 2026-12-14
+### Añadido
+- **Lanzamiento inicial de LuccApp (PWA):** interfaz mobile-first en estética pastel (`Plus Jakarta Sans` + `Nunito`), íconos PWA (`192/512/Apple Touch/SVG`), `manifest.json` y Service Worker offline (`sw.js`).
+- **Autenticación con Google** (popup + fallback `signInWithRedirect` para iOS standalone), sincronización en tiempo real con **Cloud Firestore** por lista blanca familiar y **Modo Prueba Local**.
+- **Perfil del bebé** con cálculo automático de edad cronológica exacta (meses y días).
+- **Gestión de Citas Médicas:** tarjeta destacada de próxima cita con cuenta regresiva, checklist interactivo previo y exportación universal **`.ics` (RFC 5545)** con alarma `VALARM` 24 horas antes (`TRIGGER:-PT24H`).
+- **Registro de Crecimiento y Fotos:** peso, estatura, perímetro cefálico, búsqueda/filtros y captura con cámara + compresión Canvas client-side.
+- **Control de Vacunas:** estados *Pendiente* y *Aplicada*, botón rápido de aplicación y recordatorio `.ics`.
+- **Evolución y Exportación:** gráficos de Peso y Estatura (`Chart.js`), botón *Copiar resumen rápido* y exportación de *Historial Médico y Vacunación en PDF* (`jsPDF` + `jspdf-autotable`).
