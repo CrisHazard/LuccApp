@@ -3,27 +3,27 @@
  * Caché básico del App Shell y librerías estáticas para carga instantánea y soporte offline.
  */
 
-const CACHE_VERSION = "luccapp-v1.10.1";
+const CACHE_VERSION = "luccapp-v1.11.0";
 const APP_SHELL_CACHE = `${CACHE_VERSION}-shell`;
 const RUNTIME_CACHE = `${CACHE_VERSION}-runtime`;
 
 const APP_SHELL_ASSETS = [
   "./",
   "./index.html",
-  "./styles.css?v=1.10.1",
-  "./app.js?v=1.10.1",
+  "./styles.css?v=1.11.0",
+  "./app.js?v=1.11.0",
   "./firebase-config.js",
   "./manifest.json",
   "./icons/icon-192.png",
   "./icons/icon-512.png",
   "./icons/apple-touch-icon.png",
   "./icons/icon.svg",
-  "./icons/hero-day.jpg",
-  "./icons/hero-night.jpg",
-  "./icons/section-growth.jpg",
-  "./icons/section-vaccines.jpg",
-  "./icons/section-evolution.jpg",
-  "./icons/section-memories.jpg",
+  "./icons/hero-day.jpg?v=1.11.0",
+  "./icons/hero-night.jpg?v=1.11.0",
+  "./icons/section-growth.jpg?v=1.11.0",
+  "./icons/section-vaccines.jpg?v=1.11.0",
+  "./icons/section-evolution.jpg?v=1.11.0",
+  "./icons/section-memories.jpg?v=1.11.0",
 ];
 
 // Dominios que nunca deben interceptarse porque manejan auth / sincronización en tiempo real

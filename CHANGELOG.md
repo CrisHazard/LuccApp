@@ -4,6 +4,15 @@ Todos los cambios relevantes de **LuccApp** se documentan en este archivo en ord
 
 ---
 
+## [v1.11.0] — 2026-12-22
+### Cambiado
+- **Ilustraciones 100% personalizadas de la familia (estilo libro de cuentos pastel):**
+  - Reemplazo de las 2 portadas Día/Noche (`hero-day.jpg` y `hero-night.jpg`) y los 4 emblemas de sección (`section-growth.jpg`, `section-vaccines.jpg`, `section-evolution.jpg` y `section-memories.jpg`) por ilustraciones creadas fielmente a partir de la familia real: **Chechi**, **Lucca** y sus 5 gatitas (**Freya**, **Meme**, **Tichi**, **Mimi** y **Maya**).
+- **Micro-animaciones ambientales suaves:** destellos y corazoncito flotante en el Hero Stage y leve flotación orgánica en los emblemas de sección (respetando `prefers-reduced-motion`).
+- Versión de caché PWA actualizada a `luccapp-v1.11.0` para refrescar todas las ilustraciones en iOS/Android.
+
+---
+
 ## [v1.10.1] — 2026-12-22
 ### Corregido
 - **Gráficos de Evolución OMS (en pantalla y en PDF comparativo):**

@@ -8,10 +8,10 @@
 
 ## Funcionalidades principales
 
-- **Portada Ilustrada Día/Noche e Interfaz Pastel Unificada (`v1.9.0` – `v1.10.0`):**
-  - *Hero Stage* ilustrado que cambia automáticamente entre escena de **Día** (tema claro pastel) y escena de **Noche** (tema oscuro **azul medianoche pastel**).
+- **Portada Ilustrada Día/Noche e Interfaz Pastel Unificada (`v1.9.0` – `v1.11.0`):**
+  - *Hero Stage* ilustrado personalizado de la familia (Chechi, Lucca y sus 5 gatitas: Freya, Meme, Tichi, Mimi y Maya) en estilo libro de cuentos pastel, que alterna automáticamente entre escena de **Día** (tema claro) y escena de **Noche** (tema oscuro **azul medianoche pastel**).
   - Controles flotantes de vidrio esmerilado (*perfil, sincronización, avisos, tema y sesión*), **5 corazones de progreso diario** (fórmulas + gotitas) con **racha de días seguidos (`🔥`)** y **barra de navegación inferior flotante en píldora**.
-  - Cabeceras temáticas ilustradas y tarjetas suaves sin bordes duros en *Crecimiento, Vacunas, Evolución y Recuerdos* (con 4 mini ilustraciones kawaii a juego), manteniendo los datos clínicos despejados.
+  - Cabeceras temáticas con 4 mini ilustraciones personalizadas, micro-animaciones suaves y tarjetas sin bordes duros en *Crecimiento, Vacunas, Evolución y Recuerdos*.
 - **Check Diario de Tomas, Gotitas y Notificaciones Push Reales (`v1.8.0`):**
   - Registro diario sincronizado de **fórmula** (meta configurable, p. ej. 2×120 ml) y **leche materna a libre demanda** (1 toque sin ml obligatorios), más checklist de gotitas diarias (**Acevit ACD, Zinc y Hierro**).
   - Reloj inteligente de intervalo configurable (p. ej. cada 3 horas), resumen de últimos 7 días, contador de pendientes en el ícono de la app (**App Badge API**) y notificaciones **Web Push reales** (FCM + Cloudflare Workers Cron) respetando horario silencioso nocturno (`00:00–08:00`) y cierre diario (`21:00`).

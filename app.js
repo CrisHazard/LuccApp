@@ -4082,7 +4082,7 @@ function renderMemories() {
     grid.innerHTML = `
       <div class="col-span-2 pastel-card-lavender p-6 text-center space-y-3">
         <img
-          src="./icons/section-memories.jpg"
+          src="./icons/section-memories.jpg?v=1.11.0"
           alt="Recuerdos"
           class="w-20 h-20 rounded-3xl mx-auto object-cover border-2 border-white/80 shadow-md"
         />

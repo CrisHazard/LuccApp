@@ -109,7 +109,7 @@ body.is-home .app-main {
   flex-direction: column;
   justify-content: space-between;
   background-color: #bfe4fc;
-  background-image: url("./icons/hero-day.jpg");
+  background-image: url("./icons/hero-day.jpg?v=1.11.0");
   background-size: cover;
   background-position: center 45%;
   overflow: hidden;
@@ -187,6 +187,53 @@ body.is-home .app-main {
   right: 12%;
   font-size: 0.9rem;
   animation-delay: 0.7s;
+}
+.hero-sparkle.hs5 {
+  top: 22%;
+  left: 48%;
+  font-size: 0.76rem;
+  color: #fbcfe8;
+  text-shadow: 0 0 10px rgba(251, 207, 232, 0.85);
+  animation: heroFloatHeart 4.6s ease-in-out infinite;
+  animation-delay: 0.4s;
+}
+.hero-sparkle.hs6 {
+  top: 60%;
+  right: 22%;
+  font-size: 0.72rem;
+  color: #bae6fd;
+  text-shadow: 0 0 10px rgba(186, 230, 253, 0.85);
+  animation: heroFloatHeart 5.2s ease-in-out infinite;
+  animation-delay: 1.9s;
+}
+
+@keyframes heroFloatHeart {
+  0%,
+  100% {
+    transform: translateY(0) scale(0.92);
+    opacity: 0.35;
+  }
+  50% {
+    transform: translateY(-9px) scale(1.16);
+    opacity: 0.9;
+  }
+}
+
+@keyframes gentleBadgeFloat {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-2.5px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-sparkle,
+  .section-illus {
+    animation: none !important;
+  }
 }
 
 @keyframes heroTwinkle {
@@ -515,6 +562,7 @@ body.is-home .app-main {
   border: 2.5px solid rgba(255, 255, 255, 0.92);
   box-shadow: 0 8px 20px -8px rgba(15, 23, 42, 0.24);
   background-color: var(--surface-2);
+  animation: gentleBadgeFloat 4.8s ease-in-out infinite;
 }
 
 /* Superficies suaves sin efecto "caja dentro de caja" */
@@ -860,7 +908,7 @@ html[data-theme="dark"] {
 /* Hero Stage Nocturno (bebé + gatitos durmiendo bajo cielo estrellado) */
 html[data-theme="dark"] .lucca-hero-stage {
   background-color: #0d1526;
-  background-image: url("./icons/hero-night.jpg");
+  background-image: url("./icons/hero-night.jpg?v=1.11.0");
   background-position: center 42%;
 }
 
