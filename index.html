@@ -89,7 +89,7 @@
     <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.4/dist/jspdf.plugin.autotable.min.js"></script>
 
-    <link rel="stylesheet" href="./styles.css?v=1.9.0" />
+    <link rel="stylesheet" href="./styles.css?v=1.9.1" />
   </head>
 
   <body class="is-home bg-ivory text-ink antialiased selection:bg-skyPastel/40">
@@ -2704,13 +2704,13 @@
           class="hidden px-5 py-3 text-xs text-ink leading-relaxed border-t border-pearl bg-ivory"
         ></p>
         <div class="px-5 py-3 flex justify-end gap-2 border-t border-pearl">
-          <a
+          <button
             id="photo-modal-download"
-            href="#"
-            download="luccapp-foto.jpg"
-            class="btn-secondary px-4 py-2 text-xs"
-            >Descargar imagen</a
+            type="button"
+            class="btn-secondary px-4 py-2 text-xs inline-flex items-center gap-1.5"
           >
+            <span>⬇️ Guardar / Descargar</span>
+          </button>
           <button
             type="button"
             data-close-modal="modal-photo"
@@ -3291,6 +3291,6 @@
     </div>
 
     <!-- Script principal modular ES6+ -->
-    <script type="module" src="./app.js?v=1.9.0"></script>
+    <script type="module" src="./app.js?v=1.9.1"></script>
   </body>
 </html>

@@ -4,6 +4,12 @@ Todos los cambios relevantes de **LuccApp** se documentan en este archivo en ord
 
 ---
 
+## [v1.9.1] — 2026-12-22
+### Corregido
+- **Descarga y guardado de fotos en iPhone PWA / Safari y navegadores:** el botón del visor de fotos (usado en *Vacunas*, *Citas Médicas*, *Crecimiento* y *Recuerdos*) ahora convierte la imagen Base64 a un `Blob`/`File` real de forma síncrona. En iOS abre la hoja nativa con **"Guardar imagen"** directo en la galería de Fotos (resolviendo el bloqueo de Safari a enlaces `data:` en modo PWA), y en PC/Android ejecuta una descarga directa mediante `Blob URL`.
+
+---
+
 ## [v1.9.0] — 2026-12-21
 ### Añadido
 - **Hero Stage ilustrado Día y Noche** en la pantalla principal (*Inicio*) con escenas personalizadas de bebé y gatitos (`icons/hero-day.jpg` y `icons/hero-night.jpg`, ~59 KB c/u) que alternan automáticamente según el tema activo.

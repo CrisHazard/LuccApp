@@ -211,6 +211,11 @@ const state = {
     vaccine: { dataUrl: "", meta: "" },
     memory: { dataUrl: "", meta: "" },
   },
+  lightboxPhoto: {
+    dataUrl: "",
+    title: "",
+    downloadName: "luccapp-foto.jpg",
+  },
   // Suscripciones Firestore
   unsubscribers: [],
   unsubMemories: null,
@@ -1380,8 +1385,77 @@ function renderAll() {
   renderMemories();
 }
 
+function dataUrlToBlob(dataUrl) {
+  const parts = String(dataUrl || "").split(",");
+  if (parts.length < 2) return null;
+  const mimeMatch = parts[0].match(/data:([^;]+);base64/i);
+  const mime = mimeMatch ? mimeMatch[1] : "image/jpeg";
+  const binary = atob(parts[1]);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return new Blob([bytes], { type: mime });
+}
+
+async function downloadCurrentLightboxPhoto() {
+  const { dataUrl, title, downloadName } = state.lightboxPhoto || {};
+  if (!dataUrl) return;
+
+  const safeName = (downloadName || "luccapp-foto.jpg").replace(/[^a-zA-Z0-9._-]+/g, "-");
+
+  try {
+    const blob = dataUrlToBlob(dataUrl);
+    if (!blob) throw new Error("Imagen inválida");
+
+    // En iPhone / iPad (especialmente PWA instalada), <a download="data:..."> es bloqueado por iOS.
+    // Usar Web Share API con File síncrono abre la hoja nativa con "Guardar imagen" directo a Fotos.
+    if (isIOSDevice() && typeof File !== "undefined" && navigator.share) {
+      const file = new File([blob], safeName, { type: blob.type || "image/jpeg" });
+      if (!navigator.canShare || navigator.canShare({ files: [file] })) {
+        try {
+          await navigator.share({
+            files: [file],
+            title: title || "Foto de LuccApp",
+          });
+          return;
+        } catch (shareErr) {
+          if (shareErr && shareErr.name === "AbortError") return;
+          // Si falló Share, continuamos al respaldo con Blob URL
+        }
+      }
+    }
+
+    // Escritorio (Windows/Mac) y Android: descarga directa mediante Blob URL real
+    const blobUrl = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = blobUrl;
+    link.download = safeName;
+    link.rel = "noopener";
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    setTimeout(() => URL.revokeObjectURL(blobUrl), 5000);
+
+    showToast(
+      isIOSDevice()
+        ? "Si no inició la descarga, mantén presionada la foto para guardarla en Fotos"
+        : "Imagen descargada correctamente",
+      "mint"
+    );
+  } catch (err) {
+    console.error("Error descargando imagen:", err);
+    showToast("Mantén presionada la foto para guardarla en tu galería", "peach");
+  }
+}
+
 function openPhotoLightbox({ title, subtitle = "", note = "", dataUrl, downloadName = "luccapp-foto.jpg" }) {
   if (!dataUrl) return;
+  state.lightboxPhoto = {
+    dataUrl,
+    title: title || "Foto",
+    downloadName: downloadName || "luccapp-foto.jpg",
+  };
   document.getElementById("photo-modal-title").textContent = title || "Foto";
   document.getElementById("photo-modal-subtitle").textContent = subtitle || "";
   document.getElementById("photo-modal-img").src = dataUrl;
@@ -1393,9 +1467,6 @@ function openPhotoLightbox({ title, subtitle = "", note = "", dataUrl, downloadN
     noteEl.textContent = "";
     noteEl.classList.add("hidden");
   }
-  const dl = document.getElementById("photo-modal-download");
-  dl.href = dataUrl;
-  dl.download = downloadName;
   openModal("modal-photo");
 }
 
@@ -6075,6 +6146,11 @@ function bindEvents() {
   document.querySelectorAll(".nav-item").forEach((btn) => {
     btn.addEventListener("click", () => switchTab(btn.dataset.tab));
   });
+
+  // Descarga / guardado de fotos desde el visor en grande (iOS PWA + Android + PC)
+  document
+    .getElementById("photo-modal-download")
+    .addEventListener("click", downloadCurrentLightboxPhoto);
 
   // Cerrar modales por botón o backdrop
   document.querySelectorAll("[data-close-modal]").forEach((btn) => {
