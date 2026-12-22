@@ -38,7 +38,7 @@
           var theme = saved === "dark" || saved === "light" ? saved : prefersDark ? "dark" : "light";
           document.documentElement.dataset.theme = theme;
           var metaTheme = document.getElementById("meta-theme-color");
-          if (metaTheme) metaTheme.setAttribute("content", theme === "dark" ? "#0F172A" : "#7DD3FC");
+          if (metaTheme) metaTheme.setAttribute("content", theme === "dark" ? "#0D1526" : "#7DD3FC");
           var metaApple = document.getElementById("meta-apple-status-bar");
           if (metaApple) metaApple.setAttribute("content", theme === "dark" ? "black" : "default");
         } catch (e) {}
@@ -60,8 +60,8 @@
         theme: {
           extend: {
             colors: {
-              ivory: "#FDFCFB",
-              pearl: "#EEF2F6",
+              ivory: "#F8FBFF",
+              pearl: "#E6EEF7",
               skyPastel: "#7DD3FC",
               skyStrong: "#38BDF8",
               skySoft: "#F0F9FF",
@@ -89,10 +89,10 @@
     <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.4/dist/jspdf.plugin.autotable.min.js"></script>
 
-    <link rel="stylesheet" href="./styles.css?v=1.8.1" />
+    <link rel="stylesheet" href="./styles.css?v=1.9.0" />
   </head>
 
-  <body class="bg-ivory text-ink antialiased selection:bg-skyPastel/40">
+  <body class="is-home bg-ivory text-ink antialiased selection:bg-skyPastel/40">
     <!-- Toast Notifications -->
     <div
       id="toast-container"
@@ -346,8 +346,187 @@
         </div>
       </header>
 
-      <!-- Contenido principal (4 pestañas) -->
-      <main class="flex-1 max-w-xl w-full mx-auto px-4 pt-5 app-main-padding">
+      <!-- Hero Stage ilustrado (visible solo en la pantalla principal Inicio) -->
+      <div class="lucca-hero-wrap">
+        <section
+          id="lucca-hero-stage"
+          class="lucca-hero-stage"
+          aria-label="Portada ilustrada de Lucca"
+        >
+          <div class="hero-sparkles" aria-hidden="true">
+            <span class="hero-sparkle hs1">✦</span>
+            <span class="hero-sparkle hs2">✧</span>
+            <span class="hero-sparkle hs3">✦</span>
+            <span class="hero-sparkle hs4">✧</span>
+          </div>
+
+          <!-- Barra superior flotante sobre el cielo -->
+          <div class="hero-top-bar">
+            <button
+              id="btn-hero-baby-profile"
+              type="button"
+              class="hero-profile-pill"
+              title="Abrir perfil y ficha de emergencia"
+            >
+              <img
+                src="./icons/icon-192.png"
+                alt="LuccApp"
+                class="w-7 h-7 rounded-full shrink-0 ring-1 ring-white/50"
+              />
+              <div class="min-w-0">
+                <div class="flex items-center gap-1">
+                  <span
+                    id="hero-baby-name"
+                    class="font-display text-sm font-extrabold leading-tight truncate text-white"
+                    >Lucca</span
+                  >
+                  <span class="text-[10px] opacity-80 shrink-0" aria-hidden="true">✎</span>
+                </div>
+                <span
+                  id="hero-baby-age-summary"
+                  class="block text-[10px] font-semibold text-white/90 leading-tight truncate"
+                  >Configura fecha de nacimiento</span
+                >
+              </div>
+            </button>
+
+            <div class="hero-top-actions">
+              <span
+                id="hero-sync-badge"
+                class="hero-glass-btn"
+                title="Sincronizado en la nube"
+                aria-label="Estado de sincronización"
+              >
+                <span
+                  id="hero-sync-dot"
+                  class="w-2.5 h-2.5 rounded-full bg-[#4ADE80] ring-2 ring-white/40"
+                ></span>
+              </span>
+
+              <button
+                id="btn-hero-install-pwa"
+                type="button"
+                class="hidden hero-glass-btn text-xs font-extrabold"
+                title="Instalar LuccApp"
+                aria-label="Instalar LuccApp"
+              >
+                ⬇
+              </button>
+
+              <button
+                id="btn-hero-notifications"
+                type="button"
+                class="hero-glass-btn"
+                title="Avisos y notificaciones de tomas"
+                aria-label="Avisos y notificaciones de tomas"
+              >
+                <svg
+                  class="w-4 h-4"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  viewBox="0 0 24 24"
+                  aria-hidden="true"
+                >
+                  <path
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    d="M14.857 17.082a23.848 23.848 0 005.454-1.31A8.967 8.967 0 0118 9.75v-.7V9A6 6 0 006 9v.75a8.967 8.967 0 01-2.312 6.022c1.733.64 3.56 1.085 5.455 1.31m5.714 0a24.255 24.255 0 01-5.714 0m5.714 0a3 3 0 11-5.714 0"
+                  />
+                </svg>
+              </button>
+
+              <button
+                id="btn-hero-theme-toggle"
+                type="button"
+                data-theme-toggle
+                class="hero-glass-btn"
+                title="Cambiar entre tema claro y oscuro"
+                aria-label="Cambiar entre tema claro y oscuro"
+              >
+                <svg
+                  class="w-4 h-4"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  viewBox="0 0 24 24"
+                  aria-hidden="true"
+                >
+                  <path
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    d="M21.752 15.002A9.718 9.718 0 0118 15.75c-5.385 0-9.75-4.365-9.75-9.75 0-1.33.266-2.597.748-3.752A9.753 9.753 0 003 11.25C3 16.635 7.365 21 12.75 21a9.753 9.753 0 009.002-5.998z"
+                  />
+                </svg>
+              </button>
+
+              <button
+                id="btn-hero-signout"
+                type="button"
+                class="hero-glass-btn"
+                title="Cerrar sesión"
+                aria-label="Cerrar sesión"
+              >
+                <svg
+                  class="w-4 h-4"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  viewBox="0 0 24 24"
+                  aria-hidden="true"
+                >
+                  <path
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    d="M15.75 9V5.25A2.25 2.25 0 0013.5 3h-6a2.25 2.25 0 00-2.25 2.25v13.5A2.25 2.25 0 007.5 21h6a2.25 2.25 0 002.25-2.25V15m3 0l3-3m0 0l-3-3m3 3H9"
+                  />
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          <!-- Barra inferior del Hero: 5 corazones de rutina diaria + Racha -->
+          <div class="hero-bottom-bar">
+            <button
+              id="btn-hero-hearts-jump"
+              type="button"
+              class="hero-hearts-trigger"
+              title="Toca para ir a Tomas y Gotitas de hoy"
+            >
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <span
+                  id="hero-hearts-title"
+                  class="font-display text-xs font-extrabold text-ink leading-tight"
+                  >Rutina de hoy</span
+                >
+                <span
+                  id="hero-hearts-status"
+                  class="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-peachSoft text-[#7C2D12]"
+                  >0/5</span
+                >
+              </div>
+              <div
+                id="hero-hearts-row"
+                class="hero-hearts-row"
+                aria-label="Corazones de fórmulas y gotitas del día"
+              ></div>
+            </button>
+
+            <button
+              id="btn-hero-streak"
+              type="button"
+              class="hero-streak-pill"
+              title="Días seguidos con rutina completa"
+            >
+              <span aria-hidden="true">🔥</span>
+              <span id="hero-streak-count">0</span>
+            </button>
+          </div>
+        </section>
+      </div>
+
+      <!-- Contenido principal (5 pestañas) -->
+      <main class="app-main flex-1 max-w-xl w-full mx-auto px-4 pt-5 app-main-padding">
         <!-- Banner suave si falta fecha de nacimiento -->
         <div
           id="missing-dob-banner"
@@ -379,11 +558,11 @@
              ================================================================ -->
         <section id="tab-appointments" class="tab-panel space-y-5">
           <!-- Selector rápido superior: Tomas | Citas | Salud -->
-          <div class="pastel-card p-1.5 grid grid-cols-3 gap-1">
+          <div class="home-subtab-bar grid grid-cols-3 gap-1">
             <button
               type="button"
               data-home-subtab="feedings"
-              class="home-subtab-btn py-2.5 px-2 rounded-2xl text-[11px] sm:text-xs font-extrabold transition flex items-center justify-center gap-1"
+              class="home-subtab-btn py-2.5 px-2 text-[11px] sm:text-xs font-extrabold transition flex items-center justify-center gap-1"
             >
               <span>🍼 Tomas</span>
               <span
@@ -394,14 +573,14 @@
             <button
               type="button"
               data-home-subtab="appointments"
-              class="home-subtab-btn active py-2.5 px-2 rounded-2xl text-[11px] sm:text-xs font-extrabold transition flex items-center justify-center gap-1"
+              class="home-subtab-btn active py-2.5 px-2 text-[11px] sm:text-xs font-extrabold transition flex items-center justify-center gap-1"
             >
               <span>📅 Citas</span>
             </button>
             <button
               type="button"
               data-home-subtab="health"
-              class="home-subtab-btn py-2.5 px-2 rounded-2xl text-[11px] sm:text-xs font-extrabold transition flex items-center justify-center gap-1"
+              class="home-subtab-btn py-2.5 px-2 text-[11px] sm:text-xs font-extrabold transition flex items-center justify-center gap-1"
             >
               <span>🌡️ Salud</span>
               <span
@@ -1198,18 +1377,15 @@
       <!-- ====================================================================
            BARRA DE NAVEGACIÓN INFERIOR (5 PESTAÑAS ESTILO APP MÓVIL)
            ==================================================================== -->
-      <nav
-        class="bottom-nav fixed bottom-0 inset-x-0 z-30 pb-safe"
-        aria-label="Navegación principal"
-      >
-        <div class="max-w-xl mx-auto px-1.5 pt-2 grid grid-cols-5 gap-0.5">
+      <nav class="bottom-nav" aria-label="Navegación principal">
+        <div class="bottom-nav-inner">
           <button
             type="button"
-            class="nav-item active flex flex-col items-center justify-center gap-1 py-1"
+            class="nav-item active flex flex-col items-center justify-center gap-0.5"
             data-tab="appointments"
           >
             <span
-              class="nav-pill px-3 py-1.5 rounded-2xl flex items-center justify-center"
+              class="nav-pill flex items-center justify-center"
             >
               <svg
                 class="w-5 h-5"
@@ -1230,11 +1406,11 @@
 
           <button
             type="button"
-            class="nav-item flex flex-col items-center justify-center gap-1 py-1"
+            class="nav-item flex flex-col items-center justify-center gap-0.5"
             data-tab="growth"
           >
             <span
-              class="nav-pill px-3 py-1.5 rounded-2xl flex items-center justify-center"
+              class="nav-pill flex items-center justify-center"
             >
               <svg
                 class="w-5 h-5"
@@ -1255,11 +1431,11 @@
 
           <button
             type="button"
-            class="nav-item flex flex-col items-center justify-center gap-1 py-1"
+            class="nav-item flex flex-col items-center justify-center gap-0.5"
             data-tab="vaccines"
           >
             <span
-              class="nav-pill px-3 py-1.5 rounded-2xl flex items-center justify-center"
+              class="nav-pill flex items-center justify-center"
             >
               <svg
                 class="w-5 h-5"
@@ -1280,11 +1456,11 @@
 
           <button
             type="button"
-            class="nav-item flex flex-col items-center justify-center gap-1 py-1"
+            class="nav-item flex flex-col items-center justify-center gap-0.5"
             data-tab="evolution"
           >
             <span
-              class="nav-pill px-3 py-1.5 rounded-2xl flex items-center justify-center"
+              class="nav-pill flex items-center justify-center"
             >
               <svg
                 class="w-5 h-5"
@@ -1305,11 +1481,11 @@
 
           <button
             type="button"
-            class="nav-item flex flex-col items-center justify-center gap-1 py-1"
+            class="nav-item flex flex-col items-center justify-center gap-0.5"
             data-tab="memories"
           >
             <span
-              class="nav-pill px-3 py-1.5 rounded-2xl flex items-center justify-center"
+              class="nav-pill flex items-center justify-center"
             >
               <svg
                 class="w-5 h-5"
@@ -3115,6 +3291,6 @@
     </div>
 
     <!-- Script principal modular ES6+ -->
-    <script type="module" src="./app.js?v=1.8.1"></script>
+    <script type="module" src="./app.js?v=1.9.0"></script>
   </body>
 </html>

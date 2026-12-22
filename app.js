@@ -251,7 +251,7 @@ function applyTheme(theme, { persist = true, notify = false } = {}) {
   if (metaTheme) {
     metaTheme.setAttribute(
       "content",
-      normalized === "dark" ? "#0F172A" : "#7DD3FC"
+      normalized === "dark" ? "#0D1526" : "#7DD3FC"
     );
   }
 
@@ -1276,6 +1276,14 @@ function compressImageFile(file, maxWidth = 800, quality = 0.7) {
    RENDERIZADO GENERAL Y ENCABEZADO
    ============================================================================ */
 
+function formatCompactAge(ageObj) {
+  if (!ageObj?.valid) return "";
+  const parts = [];
+  if (ageObj.months > 0) parts.push(`${ageObj.months}m`);
+  if (ageObj.days > 0 || parts.length === 0) parts.push(`${ageObj.days}d`);
+  return parts.join(" ");
+}
+
 function renderHeader() {
   const nameEl = document.getElementById("header-baby-name");
   const ageEl = document.getElementById("header-baby-age");
@@ -1283,9 +1291,14 @@ function renderHeader() {
   const dobBanner = document.getElementById("missing-dob-banner");
   const syncBadge = document.getElementById("sync-badge");
   const syncText = document.getElementById("sync-badge-text");
+  const heroNameEl = document.getElementById("hero-baby-name");
+  const heroAgeEl = document.getElementById("hero-baby-age-summary");
+  const heroSyncBadge = document.getElementById("hero-sync-badge");
+  const heroSyncDot = document.getElementById("hero-sync-dot");
 
   const babyName = state.babyProfile.name || "Lucca";
   nameEl.textContent = babyName;
+  if (heroNameEl) heroNameEl.textContent = babyName;
 
   const filterBabyLbl = document.getElementById("apt-filter-baby-label");
   if (filterBabyLbl) filterBabyLbl.textContent = `👶 Mi ${babyName}`;
@@ -1301,16 +1314,27 @@ function renderHeader() {
         correctedEl.textContent = `Corregida: ${corrected.text}`;
         correctedEl.classList.remove("hidden");
       }
+      if (heroAgeEl) {
+        const cronShort = formatCompactAge(age);
+        const corrShort = formatCompactAge(corrected);
+        heroAgeEl.textContent = cronShort
+          ? `Cron. ${cronShort} · Corr. ${corrShort}`
+          : `Corr. ${corrShort}`;
+      }
     } else {
       ageEl.textContent = age ? age.text : "Fecha de nacimiento registrada";
       if (correctedEl) {
         correctedEl.textContent = "";
         correctedEl.classList.add("hidden");
       }
+      if (heroAgeEl) {
+        heroAgeEl.textContent = age ? age.text : "Fecha registrada";
+      }
     }
     dobBanner.classList.add("hidden");
   } else {
     ageEl.textContent = "Configura fecha de nacimiento";
+    if (heroAgeEl) heroAgeEl.textContent = "Configura fecha de nacimiento";
     if (correctedEl) {
       correctedEl.textContent = "";
       correctedEl.classList.add("hidden");
@@ -1324,18 +1348,24 @@ function renderHeader() {
     syncBadge.querySelector("span").className = "w-2 h-2 rounded-full bg-[#FB923C]";
     syncBadge.title = "Demo local";
     syncText.textContent = "Demo local";
+    if (heroSyncBadge) heroSyncBadge.title = "Demo local";
+    if (heroSyncDot) heroSyncDot.className = "w-2.5 h-2.5 rounded-full bg-[#FB923C] ring-2 ring-white/40";
   } else if (!navigator.onLine) {
     syncBadge.className =
       "inline-flex items-center gap-1.5 px-2.5 py-1.5 sm:py-1 rounded-full bg-peachSoft border border-peach/80 text-[11px] font-semibold text-[#7C2D12]";
     syncBadge.querySelector("span").className = "w-2 h-2 rounded-full bg-[#FB923C]";
     syncBadge.title = "Sin conexión";
     syncText.textContent = "Sin conexión";
+    if (heroSyncBadge) heroSyncBadge.title = "Sin conexión";
+    if (heroSyncDot) heroSyncDot.className = "w-2.5 h-2.5 rounded-full bg-[#FB923C] ring-2 ring-white/40";
   } else {
     syncBadge.className =
       "inline-flex items-center gap-1.5 px-2.5 py-1.5 sm:py-1 rounded-full bg-mintSoft border border-mint/80 text-[11px] font-semibold text-[#166534]";
     syncBadge.querySelector("span").className = "w-2 h-2 rounded-full bg-[#22C55E]";
     syncBadge.title = "Sincronizado";
     syncText.textContent = "Sincronizado";
+    if (heroSyncBadge) heroSyncBadge.title = "Sincronizado en la nube";
+    if (heroSyncDot) heroSyncDot.className = "w-2.5 h-2.5 rounded-full bg-[#4ADE80] ring-2 ring-white/40";
   }
 }
 
@@ -2319,12 +2349,114 @@ function updateAppBadgeCount(pendingCount) {
   } catch (_) {}
 }
 
+function isDayRoutineComplete(dateISO) {
+  const docDay = state.dailyFeedingsMap[dateISO];
+  if (!docDay) return false;
+  const cfg = state.feedingSettings || DEFAULT_FEEDING_SETTINGS;
+  const formulaTarget = Math.max(0, Number(cfg.formulaTargetCount) || 2);
+  const formulaDone = (docDay.feedings || []).filter(
+    (f) => f.type === "formula"
+  ).length;
+  const allDropsDone = DROP_DEFINITIONS.every((d) =>
+    Boolean(docDay.drops?.[d.key]?.done)
+  );
+  return formulaDone >= formulaTarget && allDropsDone;
+}
+
+function computeDailyRoutineStreak() {
+  const todayISO = getTodayISO();
+  let streak = 0;
+  let cursor = isDayRoutineComplete(todayISO)
+    ? todayISO
+    : addDaysToISO(todayISO, -1);
+
+  for (let i = 0; i < 60; i++) {
+    if (isDayRoutineComplete(cursor)) {
+      streak++;
+      cursor = addDaysToISO(cursor, -1);
+    } else {
+      break;
+    }
+  }
+  return streak;
+}
+
+function renderHeroDailyHearts(summary) {
+  const rowEl = document.getElementById("hero-hearts-row");
+  const statusEl = document.getElementById("hero-hearts-status");
+  const streakEl = document.getElementById("hero-streak-count");
+  const streakBtn = document.getElementById("btn-hero-streak");
+  if (!rowEl) return;
+
+  const todayDoc = getDayFeedingDoc(getTodayISO());
+  const formulaTarget = Math.max(1, Number(summary.formulaTarget) || 2);
+  const formulaFilled = Math.min(formulaTarget, summary.formulaDone);
+  const dropsDoneCount = DROP_DEFINITIONS.filter((d) =>
+    Boolean(todayDoc.drops[d.key]?.done)
+  ).length;
+
+  const totalSlots = formulaTarget + DROP_DEFINITIONS.length;
+  const completedSlots = formulaFilled + dropsDoneCount;
+
+  const heartSvgFilled = `<svg class="w-5 h-5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M11.645 20.91l-.007-.003-.022-.012a15.247 15.247 0 01-.383-.218 25.18 25.18 0 01-4.244-3.17C4.688 15.36 2.25 12.174 2.25 8.25 2.25 5.322 4.714 3 7.688 3A5.5 5.5 0 0112 5.052 5.5 5.5 0 0116.313 3c2.973 0 5.437 2.322 5.437 5.25 0 3.925-2.438 7.111-4.739 9.256a25.175 25.175 0 01-4.244 3.17 15.247 15.247 0 01-.383.219l-.022.012-.007.004-.003.001a.752.752 0 01-.704 0l-.003-.001z"/></svg>`;
+  const heartSvgEmpty = `<svg class="w-5 h-5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M11.645 20.91l-.007-.003-.022-.012a15.247 15.247 0 01-.383-.218 25.18 25.18 0 01-4.244-3.17C4.688 15.36 2.25 12.174 2.25 8.25 2.25 5.322 4.714 3 7.688 3A5.5 5.5 0 0112 5.052 5.5 5.5 0 0116.313 3c2.973 0 5.437 2.322 5.437 5.25 0 3.925-2.438 7.111-4.739 9.256a25.175 25.175 0 01-4.244 3.17 15.247 15.247 0 01-.383.219l-.022.012-.007.004-.003.001a.752.752 0 01-.704 0l-.003-.001z"/></svg>`;
+
+  const heartsHtml = [];
+  for (let i = 0; i < formulaTarget; i++) {
+    const filled = i < formulaFilled;
+    heartsHtml.push(
+      `<span class="hero-heart ${
+        filled ? "filled heart-formula" : "empty"
+      }" title="Fórmula #${i + 1}">${
+        filled ? heartSvgFilled : heartSvgEmpty
+      }</span>`
+    );
+  }
+  DROP_DEFINITIONS.forEach((drop) => {
+    const filled = Boolean(todayDoc.drops[drop.key]?.done);
+    heartsHtml.push(
+      `<span class="hero-heart ${
+        filled ? "filled" : "empty"
+      }" title="${escapeHTML(drop.label)}">${
+        filled ? heartSvgFilled : heartSvgEmpty
+      }</span>`
+    );
+  });
+  rowEl.innerHTML = heartsHtml.join("");
+
+  if (statusEl) {
+    if (summary.totalPending === 0) {
+      statusEl.textContent = "✨ ¡Listo!";
+      statusEl.className =
+        "text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-mintSoft text-[#14532D]";
+    } else {
+      const hint =
+        summary.missingParts.length === 1
+          ? `Falta ${summary.missingParts[0]}`
+          : `${completedSlots}/${totalSlots} · Faltan ${summary.totalPending}`;
+      statusEl.textContent = hint;
+      statusEl.className =
+        "text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-peachSoft text-[#7C2D12]";
+    }
+  }
+
+  const streak = computeDailyRoutineStreak();
+  if (streakEl) streakEl.textContent = String(streak);
+  if (streakBtn) {
+    streakBtn.title =
+      streak === 1
+        ? "1 día seguido con rutina completa"
+        : `${streak} días seguidos con rutina completa`;
+  }
+}
+
 function updateDailyFeedingAlertBanner() {
   const banner = document.getElementById("daily-feeding-alert-banner");
   const badge = document.getElementById("feedings-pending-badge");
   const summary = getTodayPendingFeedingsSummary();
 
   updateAppBadgeCount(summary.totalPending);
+  renderHeroDailyHearts(summary);
 
   if (badge) {
     if (summary.totalPending > 0) {
@@ -2336,9 +2468,10 @@ function updateDailyFeedingAlertBanner() {
   }
 
   if (!banner) return;
+  // En la pantalla principal el Hero Stage ya muestra los corazones y el aviso;
+  // mostramos el banner flotante en las pestañas clínicas (Crecimiento, Vacunas, Evolución, Recuerdos).
   const showBanner =
-    summary.totalPending > 0 &&
-    !(state.activeTab === "appointments" && state.homeSubtab === "feedings");
+    summary.totalPending > 0 && state.activeTab !== "appointments";
 
   if (!showBanner) {
     banner.classList.add("hidden");
@@ -5771,6 +5904,7 @@ function exportMedicalHistoryPDF() {
 
 function switchTab(tabName) {
   state.activeTab = tabName;
+  document.body.classList.toggle("is-home", tabName === "appointments");
 
   document.querySelectorAll(".tab-panel").forEach((panel) => {
     panel.classList.toggle("hidden", panel.id !== `tab-${tabName}`);
@@ -5925,6 +6059,9 @@ function bindEvents() {
   document
     .getElementById("btn-signout")
     .addEventListener("click", handleSignOut);
+  document
+    .getElementById("btn-hero-signout")
+    .addEventListener("click", handleSignOut);
 
   // Alternar tema claro / oscuro
   document.querySelectorAll("[data-theme-toggle]").forEach((btn) => {
@@ -6061,6 +6198,9 @@ function bindEvents() {
     .getElementById("btn-open-baby-profile")
     .addEventListener("click", openProfile);
   document
+    .getElementById("btn-hero-baby-profile")
+    .addEventListener("click", openProfile);
+  document
     .getElementById("btn-banner-dob")
     .addEventListener("click", openProfile);
 
@@ -6141,6 +6281,20 @@ function bindEvents() {
   document
     .getElementById("btn-feeding-settings")
     .addEventListener("click", openFeedingSettingsModal);
+  document
+    .getElementById("btn-hero-notifications")
+    .addEventListener("click", openFeedingSettingsModal);
+
+  const jumpHeroToFeedings = () => {
+    switchTab("appointments");
+    switchHomeSubtab("feedings");
+  };
+  document
+    .getElementById("btn-hero-hearts-jump")
+    .addEventListener("click", jumpHeroToFeedings);
+  document
+    .getElementById("btn-hero-streak")
+    .addEventListener("click", jumpHeroToFeedings);
 
   document
     .getElementById("btn-feeding-prev-day")
@@ -7072,22 +7226,30 @@ function registerPWA() {
   }
 
   const installBtn = document.getElementById("btn-install-pwa");
-  window.addEventListener("beforeinstallprompt", (e) => {
-    e.preventDefault();
-    state.deferredInstallPrompt = e;
-    installBtn.classList.remove("hidden");
-  });
-
-  installBtn.addEventListener("click", async () => {
+  const heroInstallBtn = document.getElementById("btn-hero-install-pwa");
+  const setInstallBtnsHidden = (hidden) => {
+    if (installBtn) installBtn.classList.toggle("hidden", hidden);
+    if (heroInstallBtn) heroInstallBtn.classList.toggle("hidden", hidden);
+  };
+  const triggerInstall = async () => {
     if (!state.deferredInstallPrompt) return;
     state.deferredInstallPrompt.prompt();
     await state.deferredInstallPrompt.userChoice;
     state.deferredInstallPrompt = null;
-    installBtn.classList.add("hidden");
+    setInstallBtnsHidden(true);
+  };
+
+  window.addEventListener("beforeinstallprompt", (e) => {
+    e.preventDefault();
+    state.deferredInstallPrompt = e;
+    setInstallBtnsHidden(false);
   });
 
+  if (installBtn) installBtn.addEventListener("click", triggerInstall);
+  if (heroInstallBtn) heroInstallBtn.addEventListener("click", triggerInstall);
+
   window.addEventListener("appinstalled", () => {
-    installBtn.classList.add("hidden");
+    setInstallBtnsHidden(true);
     showToast("¡LuccApp instalada en tu pantalla de inicio!", "mint");
   });
 }
