@@ -12,9 +12,9 @@
   - *Hero Stage* ilustrado personalizado de la familia (Chechi, Lucca y sus 5 gatitas: Freya, Meme, Tichi, Mimi y Maya) en estilo libro de cuentos pastel, que alterna automáticamente entre escena de **Día** (tema claro) y escena de **Noche** (tema oscuro **azul medianoche pastel**).
   - Controles flotantes de vidrio esmerilado (*perfil, sincronización, avisos, tema y sesión*), **5 corazones de progreso diario** (fórmulas + gotitas) con **racha de días seguidos (`🔥`)** y **barra de navegación inferior flotante en píldora**.
   - Cabeceras temáticas con 4 mini ilustraciones personalizadas, micro-animaciones suaves y tarjetas sin bordes duros en *Crecimiento, Vacunas, Evolución y Recuerdos*.
-- **Check Diario de Tomas, Gotitas y Notificaciones Push Reales (`v1.8.0`):**
-  - Registro diario sincronizado de **fórmula** (meta configurable, p. ej. 2×120 ml) y **leche materna a libre demanda** (1 toque sin ml obligatorios), más checklist de gotitas diarias (**Acevit ACD, Zinc y Hierro**).
-  - Reloj inteligente de intervalo configurable (p. ej. cada 3 horas), resumen de últimos 7 días, contador de pendientes en el ícono de la app (**App Badge API**) y notificaciones **Web Push reales** (FCM + Cloudflare Workers Cron) respetando horario silencioso nocturno (`00:00–08:00`) y cierre diario (`21:00`).
+- **Check Diario de Tomas, Gotitas y Notificaciones Push Reales (`v1.8.0` – `v1.12.0`):**
+  - Registro diario sincronizado con **Leche Materna como protagonista** (**extraída en `ml`**, estándar `120 ml`, y **pecho directo** en 1 toque), **refuerzos diarios de fórmula** (`2×120 ml`) y checklist de gotitas (**Acevit ACD, Zinc y Hierro**) asignables a cualquier toma.
+  - Reloj inteligente de intervalo configurable (p. ej. cada 3 horas), resumen de últimos 7 días (materna + refuerzos + gotitas), contador de pendientes en el ícono de la app (**App Badge API**) y notificaciones **Web Push reales** (FCM + Cloudflare Workers Cron) respetando horario silencioso nocturno (`00:00–08:00`) y cierre diario (`21:00`).
 - **Perfil del Bebé, Prematuridad y Ficha de Emergencia:**
   - Cálculo automático de **edad cronológica exacta** (meses y días) en cada cita, control, vacuna y fotografía.
   - Soporte para **bebés prematuros**: cálculo bidireccional entre semanas+días de gestación y Fecha Probable de Parto (FPP) para mostrar **edad corregida** en controles, citas y curvas OMS.

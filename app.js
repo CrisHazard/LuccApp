@@ -150,6 +150,7 @@ const DEFAULT_BABY_PROFILE = {
 };
 
 const DEFAULT_FEEDING_SETTINGS = {
+  breastTargetMl: 120,
   formulaTargetCount: 2,
   formulaTargetMl: 120,
   intervalHours: 3,
@@ -2578,6 +2579,17 @@ function getShortUserName(email = "") {
   return email.split("@")[0];
 }
 
+function formatFeedingTypeLabel(entry, cfg = DEFAULT_FEEDING_SETTINGS) {
+  if (!entry) return "Toma de leche";
+  if (entry.type === "formula") {
+    return `Refuerzo fórmula (${Number(entry.ml) || cfg.formulaTargetMl || 120} ml)`;
+  }
+  if (entry.type === "breast_bottle") {
+    return `Materna extraída (${Number(entry.ml) || cfg.breastTargetMl || 120} ml)`;
+  }
+  return "Pecho directo";
+}
+
 function renderFeedings() {
   if (!state.selectedFeedingDate) {
     state.selectedFeedingDate = getTodayISO();
@@ -2647,11 +2659,9 @@ function renderFeedings() {
             </span>
           </div>
           <p class="text-xs text-ink">
-            Última toma: <strong>${
-              latest.type === "formula"
-                ? `Fórmula (${latest.ml || cfg.formulaTargetMl} ml)`
-                : "Leche materna"
-            }</strong> a las <strong>${escapeHTML(latest.time)} hrs</strong> (hace ${escapeHTML(
+            Última toma: <strong>${escapeHTML(
+              formatFeedingTypeLabel(latest, cfg)
+            )}</strong> a las <strong>${escapeHTML(latest.time)} hrs</strong> (hace ${escapeHTML(
         elapsedTxt
       )}) · Sugerida: <strong>${nextHHMM} hrs</strong>.
           </p>
@@ -2667,15 +2677,39 @@ function renderFeedings() {
     }
   }
 
-  // 2. Tarjeta de Metas de Fórmula + Botón rápido Pecho
+  // 2. Tarjeta principal: Leche Materna (protagonista) + Refuerzos de Fórmula (meta médica diaria)
   const formulaCard = document.getElementById("feeding-formula-card");
   if (formulaCard) {
+    const breastStdMl = Number(cfg.breastTargetMl) || 120;
     const targetCount = Number(cfg.formulaTargetCount) || 2;
     const targetMl = Number(cfg.formulaTargetMl) || 120;
+
+    const breastBottleList = dayDoc.feedings.filter((f) => f.type === "breast_bottle");
+    const breastDirectList = dayDoc.feedings.filter((f) => f.type === "breast");
+    const breastTotalCount = breastBottleList.length + breastDirectList.length;
+    const breastBottleMl = breastBottleList.reduce(
+      (acc, f) => acc + (Number(f.ml) || breastStdMl),
+      0
+    );
+
     const formulaList = dayDoc.feedings.filter((f) => f.type === "formula");
-    const breastCount = dayDoc.feedings.filter((f) => f.type === "breast").length;
-    const totalMl = formulaList.reduce((acc, f) => acc + (Number(f.ml) || 0), 0);
+    const totalFormulaMl = formulaList.reduce((acc, f) => acc + (Number(f.ml) || 0), 0);
+    const totalMeasuredMl = breastBottleMl + totalFormulaMl;
     const goalMet = formulaList.length >= targetCount;
+
+    const breastSummaryLine =
+      breastTotalCount > 0
+        ? [
+            breastBottleList.length > 0
+              ? `Extraída: ${breastBottleList.length} (${breastBottleMl} ml)`
+              : "",
+            breastDirectList.length > 0
+              ? `Pecho directo: ${breastDirectList.length}`
+              : "",
+          ]
+            .filter(Boolean)
+            .join(" · ")
+        : `Alimento principal · Estándar ${breastStdMl} ml`;
 
     const slotsHtml = Array.from({ length: Math.max(targetCount, formulaList.length) })
       .map((_, idx) => {
@@ -2691,7 +2725,7 @@ function renderFeedings() {
             <div class="flex items-center justify-between gap-2 rounded-2xl pastel-card-mint px-3.5 py-2.5">
               <div class="min-w-0">
                 <p class="text-xs font-extrabold text-[#14532D]">
-                  ✓ Fórmula #${idx + 1} · ${Number(entry.ml) || targetMl} ml
+                  ✓ Refuerzo #${idx + 1} · ${Number(entry.ml) || targetMl} ml
                 </p>
                 <p class="text-[11px] text-muted truncate">
                   ${escapeHTML(entry.time)} hrs${escapeHTML(dropsTxt)}${
@@ -2703,7 +2737,7 @@ function renderFeedings() {
                 type="button"
                 data-action="edit-feeding"
                 data-id="${escapeHTML(entry.id)}"
-                class="px-2.5 py-1 rounded-xl bg-white/85 text-[11px] font-bold text-ink border border-pearl shrink-0"
+                class="px-2.5 py-1 rounded-full bg-white/85 text-[11px] font-bold text-ink border border-pearl shrink-0"
               >
                 Editar
               </button>
@@ -2714,12 +2748,12 @@ function renderFeedings() {
           <button
             type="button"
             data-action="quick-formula-slot"
-            class="w-full flex items-center justify-between gap-2 rounded-2xl bg-ivory hover:bg-skySoft/60 border border-dashed border-skyPastel px-3.5 py-3 text-left transition"
+            class="w-full flex items-center justify-between gap-2 rounded-2xl bg-ivory hover:bg-skySoft/60 border border-dashed border-skyPastel/80 px-3.5 py-2.5 text-left transition"
           >
             <div class="flex items-center gap-2.5">
-              <span class="w-5 h-5 rounded-md border-2 border-skyStrong bg-white shrink-0"></span>
+              <span class="w-4 h-4 rounded-md border-2 border-skyStrong bg-white shrink-0"></span>
               <div>
-                <p class="text-xs font-extrabold text-ink">Fórmula #${idx + 1} (${targetMl} ml)</p>
+                <p class="text-xs font-bold text-ink">Refuerzo fórmula #${idx + 1} (${targetMl} ml)</p>
                 <p class="text-[11px] text-muted">Toca para marcar ahora (${getNowTimeHHMM()} hrs)</p>
               </div>
             </div>
@@ -2730,41 +2764,75 @@ function renderFeedings() {
       .join("");
 
     formulaCard.innerHTML = `
-      <div class="flex items-center justify-between gap-2">
-        <div>
-          <h3 class="font-display text-base font-extrabold text-ink">
-            🍼 Fórmulas y Leche Materna
-          </h3>
-          <p class="text-[11px] text-muted">
-            Meta fórmula: ${formulaList.length}/${targetCount} (${totalMl}/${targetCount * targetMl} ml) · Pecho: ${breastCount} ${breastCount === 1 ? "toma" : "tomas"}
-          </p>
+      <!-- Bloque protagonista: Leche Materna -->
+      <div class="space-y-3">
+        <div class="flex items-start justify-between gap-2">
+          <div>
+            <h3 class="font-display text-base font-extrabold text-ink">
+              💛 Leche Materna
+            </h3>
+            <p class="text-[11px] text-muted mt-0.5">
+              ${escapeHTML(breastSummaryLine)}
+            </p>
+          </div>
+          <span class="text-[11px] font-extrabold px-2.5 py-1 rounded-full bg-lavenderSoft text-[#4C1D95] border border-lavender/60 shrink-0">
+            ${
+              breastBottleMl > 0
+                ? `${breastBottleMl} ml${breastDirectList.length > 0 ? ` + ${breastDirectList.length}p` : ""}`
+                : `${breastTotalCount} ${breastTotalCount === 1 ? "toma" : "tomas"}`
+            }
+          </span>
         </div>
-        <span class="text-[11px] font-extrabold px-2.5 py-1 rounded-full ${
-          goalMet
-            ? "bg-mintSoft text-[#14532D] border border-mint"
-            : "bg-peachSoft text-[#7C2D12] border border-peach"
-        }">
-          ${goalMet ? "✓ Meta lista" : `Faltan ${targetCount - formulaList.length}`}
-        </span>
-      </div>
 
-      <div class="space-y-2">${slotsHtml}</div>
+        <div class="grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            data-action="quick-breast-bottle"
+            class="btn-primary btn-pill py-2.5 px-3 text-xs inline-flex items-center justify-center gap-1.5"
+          >
+            <span>💛 Materna (${breastStdMl} ml)</span>
+          </button>
+          <button
+            type="button"
+            data-action="quick-breast"
+            class="btn-lavender btn-pill py-2.5 px-3 text-xs inline-flex items-center justify-center gap-1.5"
+          >
+            <span>🤱 Pecho directo</span>
+          </button>
+        </div>
 
-      <div class="grid grid-cols-2 gap-2 pt-1">
-        <button
-          type="button"
-          data-action="quick-breast"
-          class="btn-lavender py-2.5 px-3 text-xs inline-flex items-center justify-center gap-1.5"
-        >
-          <span>🤱 Pecho (1 toque)</span>
-        </button>
         <button
           type="button"
           data-action="open-custom-feeding"
-          class="btn-primary py-2.5 px-3 text-xs inline-flex items-center justify-center gap-1.5"
+          class="btn-secondary btn-pill w-full py-2 px-3 text-xs inline-flex items-center justify-center gap-1.5"
         >
-          <span>+ Personalizar toma</span>
+          <span>+ Personalizar toma (otros ml, hora o gotitas)</span>
         </button>
+      </div>
+
+      <!-- Separador suave -->
+      <div class="border-t border-pearl pt-3 space-y-2.5">
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <h4 class="font-display text-sm font-extrabold text-ink">
+              🍼 Refuerzos de Fórmula
+            </h4>
+            <p class="text-[11px] text-muted">
+              Indicación diaria: ${formulaList.length}/${targetCount} (${totalFormulaMl} ml)${
+      totalMeasuredMl > 0 ? ` · Total día: ${totalMeasuredMl} ml` : ""
+    }
+            </p>
+          </div>
+          <span class="text-[11px] font-extrabold px-2.5 py-0.5 rounded-full shrink-0 ${
+            goalMet
+              ? "bg-mintSoft text-[#14532D] border border-mint"
+              : "bg-peachSoft text-[#7C2D12] border border-peach"
+          }">
+            ${goalMet ? "✓ Listos" : `Faltan ${targetCount - formulaList.length}`}
+          </span>
+        </div>
+
+        <div class="space-y-2">${slotsHtml}</div>
       </div>
     `;
   }
@@ -2857,6 +2925,17 @@ function renderFeedings() {
       timelineEl.innerHTML = descFeedings
         .map((f) => {
           const isFormula = f.type === "formula";
+          const isBreastBottle = f.type === "breast_bottle";
+          const pillCls = isBreastBottle
+            ? "bg-lavenderSoft text-[#4C1D95] border border-lavender/70"
+            : isFormula
+            ? "bg-skySoft text-inkDark border border-skyPastel/70"
+            : "bg-lavenderSoft/80 text-[#5B21B6] border border-lavender/60";
+          const pillLabel = isBreastBottle
+            ? `💛 Materna · ${Number(f.ml) || cfg.breastTargetMl || 120} ml`
+            : isFormula
+            ? `🍼 Refuerzo fórmula · ${Number(f.ml) || cfg.formulaTargetMl || 120} ml`
+            : "🤱 Pecho directo";
           const dropsBadges = (f.drops || [])
             .map((k) => {
               const def = DROP_DEFINITIONS.find((d) => d.key === k);
@@ -2870,12 +2949,8 @@ function renderFeedings() {
             <article class="pastel-card p-3.5 flex items-start justify-between gap-2">
               <div class="min-w-0 space-y-1">
                 <div class="flex flex-wrap items-center gap-1.5">
-                  <span class="text-[11px] font-extrabold px-2.5 py-0.5 rounded-full ${
-                    isFormula
-                      ? "bg-skySoft text-inkDark border border-skyPastel/70"
-                      : "bg-lavenderSoft text-[#5B21B6] border border-lavender/70"
-                  }">
-                    ${isFormula ? `🍼 Fórmula · ${Number(f.ml) || cfg.formulaTargetMl} ml` : "🤱 Leche materna"}
+                  <span class="text-[11px] font-extrabold px-2.5 py-0.5 rounded-full ${pillCls}">
+                    ${pillLabel}
                   </span>
                   <span class="text-xs font-extrabold text-ink">${escapeHTML(f.time)} hrs</span>
                   ${
@@ -2916,7 +2991,7 @@ function renderFeedings() {
     }
   }
 
-  // 5. Resumen semanal (últimos 7 días)
+  // 5. Resumen semanal (últimos 7 días: Materna + Refuerzos fórmula + Gotas)
   const weeklyCard = document.getElementById("feeding-weekly-card");
   if (weeklyCard) {
     const targetCount = Number(cfg.formulaTargetCount) || 2;
@@ -2924,6 +2999,9 @@ function renderFeedings() {
     for (let offset = 6; offset >= 0; offset--) {
       const dISO = addDaysToISO(todayISO, -offset);
       const dDoc = getDayFeedingDoc(dISO);
+      const mCount = dDoc.feedings.filter(
+        (f) => f.type === "breast_bottle" || f.type === "breast"
+      ).length;
       const fCount = dDoc.feedings.filter((f) => f.type === "formula").length;
       const drCount = DROP_DEFINITIONS.filter((d) => dDoc.drops[d.key]?.done).length;
       const complete = fCount >= targetCount && drCount === DROP_DEFINITIONS.length;
@@ -2931,13 +3009,13 @@ function renderFeedings() {
       const wd = dt
         ? dt.toLocaleDateString("es-ES", { weekday: "short" }).replace(".", "").slice(0, 2)
         : "";
-      days.push({ dISO, wd, fCount, drCount, complete });
+      days.push({ dISO, wd, mCount, fCount, drCount, complete });
     }
 
     weeklyCard.innerHTML = `
-      <div class="flex items-center justify-between">
+      <div class="flex items-center justify-between gap-2">
         <h3 class="font-display text-sm font-extrabold text-ink">Resumen últimos 7 días</h3>
-        <span class="text-[11px] text-muted">Fórmula / Gotas</span>
+        <span class="text-[10px] text-muted">💛 Mat · 🍼 Ref · 💧 Gotas</span>
       </div>
       <div class="grid grid-cols-7 gap-1.5">
         ${days
@@ -2947,18 +3025,19 @@ function renderFeedings() {
             type="button"
             data-action="select-feeding-day"
             data-date="${d.dISO}"
-            class="rounded-2xl py-2 px-1 text-center border transition ${
+            class="rounded-2xl py-2 px-0.5 text-center border transition ${
               d.dISO === dateISO ? "ring-2 ring-skyStrong " : ""
             }${
               d.complete
                 ? "pastel-card-mint"
-                : d.fCount > 0 || d.drCount > 0
+                : d.mCount > 0 || d.fCount > 0 || d.drCount > 0
                 ? "bg-skySoft/70 border-skyPastel/60"
                 : "bg-ivory border-pearl"
             }"
           >
             <span class="block text-[10px] font-bold uppercase text-muted">${escapeHTML(d.wd)}</span>
-            <span class="block text-[11px] font-extrabold text-ink mt-0.5">${d.fCount}/${targetCount}</span>
+            <span class="block text-[10px] font-extrabold text-[#4C1D95] mt-0.5">💛${d.mCount}</span>
+            <span class="block text-[10px] font-bold text-ink">${d.fCount}/${targetCount}</span>
             <span class="block text-[10px] font-bold ${
               d.drCount === 3 ? "text-[#15803D]" : "text-muted"
             }">💧${d.drCount}</span>
@@ -2972,18 +3051,27 @@ function renderFeedings() {
 }
 
 function setFeedingFormType(type) {
-  const normalized = type === "breast" ? "breast" : "formula";
+  const valid = ["breast_bottle", "breast", "formula"];
+  const normalized = valid.includes(type) ? type : "breast_bottle";
   document.getElementById("feeding-type").value = normalized;
   document.querySelectorAll("[data-feeding-type-btn]").forEach((btn) => {
     btn.classList.toggle("active", btn.dataset.feedingTypeBtn === normalized);
   });
-  document
-    .getElementById("feeding-ml-wrap")
-    .classList.toggle("hidden", normalized !== "formula");
+  const mlWrap = document.getElementById("feeding-ml-wrap");
+  if (mlWrap) mlWrap.classList.toggle("hidden", normalized === "breast");
+  const mlInput = document.getElementById("feeding-ml");
+  if (mlInput && normalized !== "breast" && !mlInput.value) {
+    const cfg = state.feedingSettings || DEFAULT_FEEDING_SETTINGS;
+    mlInput.value =
+      normalized === "formula"
+        ? cfg.formulaTargetMl || 120
+        : cfg.breastTargetMl || 120;
+  }
 }
 
-function openFeedingModal(entry = null, defaultType = "formula") {
+function openFeedingModal(entry = null, defaultType = "breast_bottle") {
   const cfg = state.feedingSettings || DEFAULT_FEEDING_SETTINGS;
+  const resolvedType = entry?.type || defaultType;
   document.getElementById("modal-feeding-title").textContent = entry
     ? "Editar Toma de Leche"
     : "Registrar Toma de Leche";
@@ -2992,7 +3080,10 @@ function openFeedingModal(entry = null, defaultType = "formula") {
     state.selectedFeedingDate || getTodayISO();
   document.getElementById("feeding-time").value = entry?.time || getNowTimeHHMM();
   document.getElementById("feeding-ml").value =
-    entry?.ml || cfg.formulaTargetMl || 120;
+    entry?.ml ||
+    (resolvedType === "formula"
+      ? cfg.formulaTargetMl || 120
+      : cfg.breastTargetMl || 120);
   document.getElementById("feeding-drop-acevit").checked = Boolean(
     entry?.drops?.includes("acevit")
   );
@@ -3003,12 +3094,14 @@ function openFeedingModal(entry = null, defaultType = "formula") {
     entry?.drops?.includes("iron")
   );
   document.getElementById("feeding-notes").value = entry?.notes || "";
-  setFeedingFormType(entry?.type || defaultType);
+  setFeedingFormType(resolvedType);
   openModal("modal-feeding");
 }
 
 function openFeedingSettingsModal() {
   const cfg = state.feedingSettings || DEFAULT_FEEDING_SETTINGS;
+  const breastMlEl = document.getElementById("cfg-breast-ml");
+  if (breastMlEl) breastMlEl.value = cfg.breastTargetMl ?? 120;
   document.getElementById("cfg-formula-count").value = cfg.formulaTargetCount ?? 2;
   document.getElementById("cfg-formula-ml").value = cfg.formulaTargetMl ?? 120;
   document.getElementById("cfg-interval-hours").value = cfg.intervalHours ?? 3;
@@ -6468,7 +6561,28 @@ function bindEvents() {
       const dateISO = state.selectedFeedingDate || getTodayISO();
       const cfg = state.feedingSettings || DEFAULT_FEEDING_SETTINGS;
 
-      if (action === "quick-formula-slot") {
+      if (action === "quick-breast-bottle") {
+        const dayDoc = getDayFeedingDoc(dateISO);
+        const nowTime = getNowTimeHHMM();
+        const ts =
+          parseLocalDateTime(dateISO, nowTime)?.getTime() || Date.now();
+        const breastMl = Number(cfg.breastTargetMl) || 120;
+        dayDoc.feedings.push({
+          id: createId("fed"),
+          type: "breast_bottle",
+          time: nowTime,
+          timestampMs: ts,
+          ml: breastMl,
+          drops: [],
+          notes: "",
+          by: state.user?.email || "",
+        });
+        await saveDayFeedingDoc(dateISO, dayDoc);
+        showToast(
+          `💛 Leche materna (${breastMl} ml) registrada · ${nowTime}`,
+          "mint"
+        );
+      } else if (action === "quick-formula-slot") {
         const dayDoc = getDayFeedingDoc(dateISO);
         const nowTime = getNowTimeHHMM();
         const ts =
@@ -6485,7 +6599,7 @@ function bindEvents() {
         });
         await saveDayFeedingDoc(dateISO, dayDoc);
         showToast(
-          `🍼 Fórmula (${cfg.formulaTargetMl || 120} ml) registrada · ${nowTime}`,
+          `🍼 Refuerzo fórmula (${cfg.formulaTargetMl || 120} ml) registrado · ${nowTime}`,
           "mint"
         );
       } else if (action === "quick-breast") {
@@ -6504,9 +6618,9 @@ function bindEvents() {
           by: state.user?.email || "",
         });
         await saveDayFeedingDoc(dateISO, dayDoc);
-        showToast(`🤱 Toma de pecho registrada · ${nowTime}`, "lavender");
+        showToast(`🤱 Toma de pecho directo registrada · ${nowTime}`, "lavender");
       } else if (action === "open-custom-feeding") {
-        openFeedingModal(null, "formula");
+        openFeedingModal(null, "breast_bottle");
       } else if (action === "toggle-daily-drop" && dropKey) {
         const dayDoc = getDayFeedingDoc(dateISO);
         const prevDone = Boolean(dayDoc.drops[dropKey]?.done);
@@ -6554,11 +6668,14 @@ function bindEvents() {
       const dateISO = document.getElementById("feeding-date").value || getTodayISO();
       const time = document.getElementById("feeding-time").value || getNowTimeHHMM();
       const type = document.getElementById("feeding-type").value;
-      const mlVal =
+      const defaultMlForType =
         type === "formula"
+          ? state.feedingSettings.formulaTargetMl || 120
+          : state.feedingSettings.breastTargetMl || 120;
+      const mlVal =
+        type === "formula" || type === "breast_bottle"
           ? parseInt(document.getElementById("feeding-ml").value, 10) ||
-            state.feedingSettings.formulaTargetMl ||
-            120
+            defaultMlForType
           : null;
       const drops = [];
       if (document.getElementById("feeding-drop-acevit").checked) drops.push("acevit");
@@ -6615,7 +6732,10 @@ function bindEvents() {
     .getElementById("form-feeding-settings")
     .addEventListener("submit", async (e) => {
       e.preventDefault();
+      const breastMlInput = document.getElementById("cfg-breast-ml");
       await saveFeedingSettings({
+        breastTargetMl:
+          (breastMlInput ? parseInt(breastMlInput.value, 10) : 120) || 120,
         formulaTargetCount:
           parseInt(document.getElementById("cfg-formula-count").value, 10) || 2,
         formulaTargetMl:

@@ -4,6 +4,18 @@ Todos los cambios relevantes de **LuccApp** se documentan en este archivo en ord
 
 ---
 
+## [v1.12.0] — 2026-12-24
+### Cambiado
+- **Leche Materna como protagonista en *Tomas y Gotitas*:**
+  - Reestructuración de la tarjeta diaria poniendo **💛 Leche Materna** arriba como alimento principal con 2 accesos rápidos en 1 toque: **Materna extraída (`120 ml`, configurable)** y **Pecho directo** (sin `ml` obligatorios).
+  - **🍼 Refuerzos de Fórmula (`2×120 ml`)** reubicados como bloque secundario de indicación médica diaria, manteniendo los 5 corazones de rutina, la racha, el *App Badge* y los avisos Push de las 21:00.
+  - Selector de 3 tipos en el modal de registro (`💛 Materna (ml)` por defecto | `🤱 Pecho` | `🍼 Fórmula`), habilitando cantidad personalizable en `ml` y asignación de gotitas (*Acevit, Zinc, Hierro*) tanto para materna extraída como para fórmula.
+  - Nuevo ajuste sincronizado de `ml` estándar para leche materna extraída (`120 ml`) en *🔔 Avisos*.
+  - **Resumen últimos 7 días** enriquecido para mostrar tomas de leche materna (`💛`), refuerzos de fórmula (`2/2`) y gotitas (`💧`).
+- Caché offline PWA actualizada a `luccapp-v1.12.0`.
+
+---
+
 ## [v1.11.0] — 2026-12-22
 ### Cambiado
 - **Ilustraciones 100% personalizadas de la familia (estilo libro de cuentos pastel):**

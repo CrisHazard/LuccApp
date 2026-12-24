@@ -89,7 +89,7 @@
     <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.4/dist/jspdf.plugin.autotable.min.js"></script>
 
-    <link rel="stylesheet" href="./styles.css?v=1.11.0" />
+    <link rel="stylesheet" href="./styles.css?v=1.12.0" />
   </head>
 
   <body class="is-home bg-ivory text-ink antialiased selection:bg-skyPastel/40">
@@ -2981,23 +2981,30 @@
 
         <form id="form-feeding" class="space-y-4">
           <input type="hidden" id="feeding-id" />
-          <input type="hidden" id="feeding-type" value="formula" />
+          <input type="hidden" id="feeding-type" value="breast_bottle" />
 
-          <!-- Selector Fórmula vs Leche Materna -->
-          <div class="grid grid-cols-2 gap-2 p-1 rounded-2xl bg-ivory border border-pearl">
+          <!-- Selector Leche Materna (principal) vs Pecho directo vs Fórmula (refuerzo) -->
+          <div class="home-subtab-bar grid grid-cols-3 gap-1">
             <button
               type="button"
-              data-feeding-type-btn="formula"
-              class="home-subtab-btn active py-2.5 px-3 rounded-xl text-xs font-extrabold transition"
+              data-feeding-type-btn="breast_bottle"
+              class="home-subtab-btn active py-2.5 px-2 text-[11px] sm:text-xs font-extrabold transition"
             >
-              🍼 Fórmula (ml)
+              💛 Materna (ml)
             </button>
             <button
               type="button"
               data-feeding-type-btn="breast"
-              class="home-subtab-btn py-2.5 px-3 rounded-xl text-xs font-extrabold transition"
+              class="home-subtab-btn py-2.5 px-2 text-[11px] sm:text-xs font-extrabold transition"
             >
-              🤱 Leche materna
+              🤱 Pecho
+            </button>
+            <button
+              type="button"
+              data-feeding-type-btn="formula"
+              class="home-subtab-btn py-2.5 px-2 text-[11px] sm:text-xs font-extrabold transition"
+            >
+              🍼 Fórmula
             </button>
           </div>
 
@@ -3020,7 +3027,7 @@
             </div>
           </div>
 
-          <!-- Cantidad en ml (solo para fórmula) -->
+          <!-- Cantidad en ml (para leche materna extraída y fórmula refuerzo) -->
           <div id="feeding-ml-wrap" class="space-y-2">
             <label
               for="feeding-ml"
@@ -3048,7 +3055,7 @@
           <!-- Gotitas añadidas en esta toma -->
           <div class="rounded-2xl bg-mintSoft/80 border border-mint/70 p-3.5 space-y-2.5">
             <p class="text-xs font-extrabold text-[#14532D]">
-              ¿Añadiste gotitas en esta toma? (opcional)
+              ¿Añadiste gotitas en esta toma? (materna o fórmula)
             </p>
             <div class="grid grid-cols-3 gap-2">
               <label class="flex items-center gap-2 bg-white/85 rounded-xl px-2.5 py-2 border border-pearl cursor-pointer">
@@ -3169,12 +3176,28 @@
 
         <!-- Formulario de metas y reglas de horario (sincronizado entre ambos padres) -->
         <form id="form-feeding-settings" class="space-y-4">
-          <div class="grid grid-cols-2 gap-3">
+          <div class="grid grid-cols-3 gap-2.5">
+            <div>
+              <label
+                for="cfg-breast-ml"
+                class="block text-[11px] font-bold text-ink mb-1"
+                >Materna (ml)</label
+              >
+              <input
+                id="cfg-breast-ml"
+                type="number"
+                min="30"
+                max="350"
+                step="5"
+                required
+                class="pastel-input py-2"
+              />
+            </div>
             <div>
               <label
                 for="cfg-formula-count"
-                class="block text-xs font-bold text-ink mb-1"
-                >Fórmulas diarias (meta)</label
+                class="block text-[11px] font-bold text-ink mb-1"
+                >Refuerzos / día</label
               >
               <input
                 id="cfg-formula-count"
@@ -3188,8 +3211,8 @@
             <div>
               <label
                 for="cfg-formula-ml"
-                class="block text-xs font-bold text-ink mb-1"
-                >ml por toma de fórmula</label
+                class="block text-[11px] font-bold text-ink mb-1"
+                >Fórmula (ml)</label
               >
               <input
                 id="cfg-formula-ml"
@@ -3342,6 +3365,6 @@
     </div>
 
     <!-- Script principal modular ES6+ -->
-    <script type="module" src="./app.js?v=1.11.0"></script>
+    <script type="module" src="./app.js?v=1.12.0"></script>
   </body>
 </html>
