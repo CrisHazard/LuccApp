@@ -4,6 +4,17 @@ Todos los cambios relevantes de **LuccApp** se documentan en este archivo en ord
 
 ---
 
+## [v1.13.0] — 2026-12-24
+### Añadido
+- **Nueva sub-pestaña dedicada `🧷 Pañales` en Inicio** (`🍼 Tomas | 🧷 Pañales | 📅 Citas | 🌡️ Salud`):
+  - Registro rápido en 1 toque con exactamente 2 botones (**`💧 Solo pipí`** y **`💩 Pipí + Popó`**) más botón opcional **`+ Hora / nota`** para cambios pasados u observaciones para el pediatra.
+  - Indicador destacado del **último popó registrado** con fecha, hora y tiempo relativo.
+  - Cronología diaria sincronizada entre mamá y papá, navegador por fecha (`< Anterior | Hoy | Siguiente >`), contador diario en la pestaña y **resumen de últimos 7 días** (`🧷 Total · 💩 Popó`).
+  - Almacenado dentro del mismo documento diario `dailyFeedings/{YYYY-MM-DD}` (**0 lecturas extra en Firestore**, incluido automáticamente en el respaldo JSON y sin interferir con el reloj de tomas ni las notificaciones Push).
+- Caché offline PWA actualizada a `luccapp-v1.13.0`.
+
+---
+
 ## [v1.12.0] — 2026-12-24
 ### Cambiado
 - **Leche Materna como protagonista en *Tomas y Gotitas*:**

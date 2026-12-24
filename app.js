@@ -926,7 +926,7 @@ function subscribeFirestoreData() {
     (err) => console.error("Error leyendo ajustes de tomas:", err)
   );
 
-  // 7. Tomas y gotitas diarias (últimos 30 días)
+  // 7. Tomas, gotitas y pañales diarios (últimos 30 días)
   const unsubDailyFeedings = onSnapshot(
     query(collection(famRef, "dailyFeedings"), orderBy("date", "desc"), limit(30)),
     (snap) => {
@@ -937,10 +937,12 @@ function subscribeFirestoreData() {
           date: data.date || d.id,
           feedings: Array.isArray(data.feedings) ? data.feedings : [],
           drops: data.drops && typeof data.drops === "object" ? data.drops : {},
+          diapers: Array.isArray(data.diapers) ? data.diapers : [],
         };
       });
       state.dailyFeedingsMap = nextMap;
       renderFeedings();
+      renderDiapers();
     },
     (err) => console.error("Error leyendo tomas diarias:", err)
   );
@@ -1378,6 +1380,7 @@ function renderHeader() {
 function renderAll() {
   renderHeader();
   renderFeedings();
+  renderDiapers();
   renderAppointments();
   renderHealthLogs();
   renderGrowth();
@@ -2259,7 +2262,7 @@ function getNextDoseLabel(dateISO, timeStr, intervalHours) {
 }
 
 function switchHomeSubtab(subtab) {
-  const valid = ["feedings", "appointments", "health"];
+  const valid = ["feedings", "diapers", "appointments", "health"];
   state.homeSubtab = valid.includes(subtab) ? subtab : "appointments";
   document.querySelectorAll("[data-home-subtab]").forEach((btn) => {
     btn.classList.toggle("active", btn.dataset.homeSubtab === state.homeSubtab);
@@ -2267,6 +2270,9 @@ function switchHomeSubtab(subtab) {
   document
     .getElementById("subtab-feedings-view")
     .classList.toggle("hidden", state.homeSubtab !== "feedings");
+  document
+    .getElementById("subtab-diapers-view")
+    .classList.toggle("hidden", state.homeSubtab !== "diapers");
   document
     .getElementById("subtab-appointments-view")
     .classList.toggle("hidden", state.homeSubtab !== "appointments");
@@ -2292,6 +2298,9 @@ function getDayFeedingDoc(dateISO) {
       zinc: { done: false, time: "", by: "", ...(existing?.drops?.zinc || {}) },
       iron: { done: false, time: "", by: "", ...(existing?.drops?.iron || {}) },
     },
+    diapers: Array.isArray(existing?.diapers)
+      ? existing.diapers.map((d) => ({ ...d }))
+      : [],
   };
 }
 
@@ -2339,6 +2348,11 @@ async function saveFeedingSettings(partial) {
 
 async function saveDayFeedingDoc(dateISO, dayDoc, { syncLatest = true } = {}) {
   dayDoc.feedings.sort((a, b) => (a.time || "").localeCompare(b.time || ""));
+  if (Array.isArray(dayDoc.diapers)) {
+    dayDoc.diapers.sort((a, b) => (a.time || "").localeCompare(b.time || ""));
+  } else {
+    dayDoc.diapers = [];
+  }
   state.dailyFeedingsMap[dateISO] = dayDoc;
 
   if (state.mode === "firebase") {
@@ -2348,6 +2362,7 @@ async function saveDayFeedingDoc(dateISO, dayDoc, { syncLatest = true } = {}) {
         date: dateISO,
         feedings: dayDoc.feedings,
         drops: dayDoc.drops,
+        diapers: dayDoc.diapers,
         updatedAt: serverTimestamp(),
         updatedBy: state.user?.email || "",
       },
@@ -2375,6 +2390,7 @@ async function saveDayFeedingDoc(dateISO, dayDoc, { syncLatest = true } = {}) {
   }
 
   renderFeedings();
+  renderDiapers();
 }
 
 function getTodayPendingFeedingsSummary() {
@@ -3115,6 +3131,294 @@ function openFeedingSettingsModal() {
 
 function isIOSDevice() {
   return /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
+}
+
+/* ============================================================================
+   SUB-VISTA 1: CONTROL DIARIO DE PAÑALES (SOLO PIPÍ / PIPÍ + POPÓ)
+   ============================================================================ */
+
+function getLatestPoopAcrossDays() {
+  let latest = null;
+  Object.values(state.dailyFeedingsMap).forEach((dayDoc) => {
+    (dayDoc.diapers || []).forEach((d) => {
+      if (d.type !== "pee_poop") return;
+      const ts =
+        Number(d.timestampMs) ||
+        parseLocalDateTime(dayDoc.date, d.time || "00:00")?.getTime() ||
+        0;
+      if (!latest || ts > latest.timestampMs) {
+        latest = {
+          ...d,
+          date: dayDoc.date,
+          timestampMs: ts,
+        };
+      }
+    });
+  });
+  return latest;
+}
+
+function renderDiapers() {
+  if (!state.selectedFeedingDate) {
+    state.selectedFeedingDate = getTodayISO();
+  }
+  const todayISO = getTodayISO();
+  const dateISO = state.selectedFeedingDate;
+  const isToday = dateISO === todayISO;
+  const dayDoc = getDayFeedingDoc(dateISO);
+  const todayDoc = getDayFeedingDoc(todayISO);
+
+  // Badge sutil en pestaña Pañales con total de hoy
+  const todayBadge = document.getElementById("diapers-today-badge");
+  if (todayBadge) {
+    const todayTotal = todayDoc.diapers.length;
+    if (todayTotal > 0) {
+      todayBadge.textContent = String(todayTotal);
+      todayBadge.classList.remove("hidden");
+    } else {
+      todayBadge.classList.add("hidden");
+    }
+  }
+
+  // Etiqueta de día y botón Siguiente
+  const dayLabel = document.getElementById("diaper-day-label");
+  const nextBtn = document.getElementById("btn-diaper-next-day");
+  if (dayLabel) {
+    const yesterdayISO = addDaysToISO(todayISO, -1);
+    if (isToday) {
+      dayLabel.textContent = `Hoy · ${formatDateES(dateISO, { day: "numeric", month: "short" })}`;
+    } else if (dateISO === yesterdayISO) {
+      dayLabel.textContent = `Ayer · ${formatDateES(dateISO, { day: "numeric", month: "short" })}`;
+    } else {
+      dayLabel.textContent = formatDateES(dateISO, {
+        weekday: "short",
+        day: "numeric",
+        month: "short",
+      });
+    }
+  }
+  if (nextBtn) {
+    nextBtn.disabled = dateISO >= todayISO;
+  }
+
+  // 1. Tarjeta de último popó
+  const lastPoopCard = document.getElementById("diaper-last-poop-card");
+  if (lastPoopCard) {
+    const latestPoop = getLatestPoopAcrossDays();
+    if (latestPoop && latestPoop.timestampMs) {
+      const rel = formatRelativeTime(latestPoop.date, latestPoop.time);
+      const dayTxt =
+        latestPoop.date === todayISO
+          ? "Hoy"
+          : latestPoop.date === addDaysToISO(todayISO, -1)
+          ? "Ayer"
+          : formatDateES(latestPoop.date, { day: "numeric", month: "short" });
+      lastPoopCard.innerHTML = `
+        <div class="pastel-card-lavender rounded-3xl px-4 py-3.5 flex items-center justify-between gap-3">
+          <div class="min-w-0">
+            <span class="text-[11px] font-extrabold text-[#4C1D95] block">
+              💩 Último popó registrado
+            </span>
+            <p class="text-xs text-ink mt-0.5">
+              <strong>${escapeHTML(dayTxt)}</strong> a las <strong>${escapeHTML(
+        latestPoop.time
+      )} hrs</strong> · ${escapeHTML(rel)}${
+        latestPoop.by ? ` (${escapeHTML(getShortUserName(latestPoop.by))})` : ""
+      }
+            </p>
+          </div>
+        </div>
+      `;
+    } else {
+      lastPoopCard.innerHTML = `
+        <div class="pastel-card-lavender rounded-3xl px-4 py-3 text-xs text-ink font-medium">
+          💩 Aún no hay pañales con popó registrados. Usa los botones abajo para anotar en 1 toque.
+        </div>
+      `;
+    }
+  }
+
+  // 2. Tarjeta principal con 2 botones rápidos (Solo pipí | Pipí + Popó)
+  const quickCard = document.getElementById("diaper-quick-card");
+  if (quickCard) {
+    const peeCount = dayDoc.diapers.filter((d) => d.type === "pee").length;
+    const poopCount = dayDoc.diapers.filter((d) => d.type === "pee_poop").length;
+    const totalCount = dayDoc.diapers.length;
+
+    quickCard.innerHTML = `
+      <div class="flex items-start justify-between gap-2">
+        <div>
+          <h3 class="font-display text-base font-extrabold text-ink">
+            🧷 Cambio rápido
+          </h3>
+          <p class="text-[11px] text-muted mt-0.5">
+            💧 Solo pipí: <strong>${peeCount}</strong> · 💩 Pipí + Popó: <strong>${poopCount}</strong>
+          </p>
+        </div>
+        <span class="text-[11px] font-extrabold px-2.5 py-1 rounded-full bg-skySoft text-inkDark border border-skyPastel/60 shrink-0">
+          ${totalCount} ${totalCount === 1 ? "pañal" : "pañales"}
+        </span>
+      </div>
+
+      <div class="grid grid-cols-2 gap-2.5">
+        <button
+          type="button"
+          data-action="quick-diaper-pee"
+          class="btn-primary btn-pill py-3.5 px-3 text-xs sm:text-sm inline-flex items-center justify-center gap-1.5"
+        >
+          <span>💧 Solo pipí</span>
+        </button>
+        <button
+          type="button"
+          data-action="quick-diaper-poop"
+          class="btn-peach btn-pill py-3.5 px-3 text-xs sm:text-sm inline-flex items-center justify-center gap-1.5"
+        >
+          <span>💩 Pipí + Popó</span>
+        </button>
+      </div>
+
+      <p class="text-[11px] text-muted text-center">
+        Toca para marcar al instante con la hora actual (${getNowTimeHHMM()} hrs)
+      </p>
+    `;
+  }
+
+  // 3. Cronología de cambios del día
+  const timelineEl = document.getElementById("diaper-timeline-list");
+  const countEl = document.getElementById("diaper-day-count");
+  if (countEl) countEl.textContent = String(dayDoc.diapers.length);
+
+  if (timelineEl) {
+    if (dayDoc.diapers.length === 0) {
+      timelineEl.innerHTML = `
+        <div class="pastel-card p-5 text-center text-xs text-muted">
+          Sin cambios de pañal registrados este día. Usa <strong>💧 Solo pipí</strong> o <strong>💩 Pipí + Popó</strong> arriba.
+        </div>
+      `;
+    } else {
+      const descDiapers = [...dayDoc.diapers].reverse();
+      timelineEl.innerHTML = descDiapers
+        .map((d) => {
+          const isPoop = d.type === "pee_poop";
+          return `
+            <article class="pastel-card p-3.5 flex items-start justify-between gap-2">
+              <div class="min-w-0 space-y-1">
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <span class="text-[11px] font-extrabold px-2.5 py-0.5 rounded-full ${
+                    isPoop
+                      ? "bg-peachSoft text-[#7C2D12] border border-peach/70"
+                      : "bg-skySoft text-inkDark border border-skyPastel/70"
+                  }">
+                    ${isPoop ? "💩 Pipí + Popó" : "💧 Solo pipí"}
+                  </span>
+                  <span class="text-xs font-extrabold text-ink">${escapeHTML(d.time)} hrs</span>
+                  ${
+                    d.by
+                      ? `<span class="text-[11px] text-muted">· ${escapeHTML(getShortUserName(d.by))}</span>`
+                      : ""
+                  }
+                </div>
+                ${
+                  d.notes
+                    ? `<p class="text-[11px] text-muted">${escapeHTML(d.notes)}</p>`
+                    : ""
+                }
+              </div>
+              <div class="flex items-center gap-1 shrink-0">
+                <button
+                  type="button"
+                  data-action="edit-diaper"
+                  data-id="${escapeHTML(d.id)}"
+                  class="px-2 py-1 rounded-xl text-[11px] font-semibold text-muted hover:bg-slate-100 hover:text-ink"
+                >
+                  Editar
+                </button>
+                <button
+                  type="button"
+                  data-action="delete-diaper"
+                  data-id="${escapeHTML(d.id)}"
+                  class="px-2 py-1 rounded-xl text-[11px] font-semibold text-rose-500 hover:bg-rose-50"
+                >
+                  Eliminar
+                </button>
+              </div>
+            </article>
+          `;
+        })
+        .join("");
+    }
+  }
+
+  // 4. Resumen semanal de pañales (últimos 7 días)
+  const weeklyCard = document.getElementById("diaper-weekly-card");
+  if (weeklyCard) {
+    const days = [];
+    for (let offset = 6; offset >= 0; offset--) {
+      const dISO = addDaysToISO(todayISO, -offset);
+      const dDoc = getDayFeedingDoc(dISO);
+      const total = dDoc.diapers.length;
+      const poop = dDoc.diapers.filter((d) => d.type === "pee_poop").length;
+      const dt = parseLocalDate(dISO);
+      const wd = dt
+        ? dt.toLocaleDateString("es-ES", { weekday: "short" }).replace(".", "").slice(0, 2)
+        : "";
+      days.push({ dISO, wd, total, poop });
+    }
+
+    weeklyCard.innerHTML = `
+      <div class="flex items-center justify-between gap-2">
+        <h3 class="font-display text-sm font-extrabold text-ink">Resumen últimos 7 días</h3>
+        <span class="text-[10px] text-muted">🧷 Total · 💩 Popó</span>
+      </div>
+      <div class="grid grid-cols-7 gap-1.5">
+        ${days
+          .map(
+            (d) => `
+          <button
+            type="button"
+            data-action="select-diaper-day"
+            data-date="${d.dISO}"
+            class="rounded-2xl py-2 px-0.5 text-center border transition ${
+              d.dISO === dateISO ? "ring-2 ring-skyStrong " : ""
+            }${
+              d.total > 0
+                ? "bg-skySoft/70 border-skyPastel/60"
+                : "bg-ivory border-pearl"
+            }"
+          >
+            <span class="block text-[10px] font-bold uppercase text-muted">${escapeHTML(d.wd)}</span>
+            <span class="block text-[11px] font-extrabold text-ink mt-0.5">${d.total}</span>
+            <span class="block text-[10px] font-bold ${
+              d.poop > 0 ? "text-[#7C2D12]" : "text-muted"
+            }">${d.poop > 0 ? `💩${d.poop}` : "—"}</span>
+          </button>
+        `
+          )
+          .join("")}
+      </div>
+    `;
+  }
+}
+
+function setDiaperFormType(type) {
+  const normalized = type === "pee_poop" ? "pee_poop" : "pee";
+  document.getElementById("diaper-type").value = normalized;
+  document.querySelectorAll("[data-diaper-type-btn]").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.diaperTypeBtn === normalized);
+  });
+}
+
+function openDiaperModal(entry = null, defaultType = "pee") {
+  document.getElementById("modal-diaper-title").textContent = entry
+    ? "Editar Cambio de Pañal"
+    : "Registrar Cambio de Pañal";
+  document.getElementById("diaper-id").value = entry?.id || "";
+  document.getElementById("diaper-date").value =
+    state.selectedFeedingDate || getTodayISO();
+  document.getElementById("diaper-time").value = entry?.time || getNowTimeHHMM();
+  document.getElementById("diaper-notes").value = entry?.notes || "";
+  setDiaperFormType(entry?.type || defaultType);
+  openModal("modal-diaper");
 }
 
 function isStandalonePWA() {
@@ -6527,6 +6831,7 @@ function bindEvents() {
         -1
       );
       renderFeedings();
+      renderDiapers();
     });
 
   document
@@ -6536,7 +6841,133 @@ function bindEvents() {
       if (next <= getTodayISO()) {
         state.selectedFeedingDate = next;
         renderFeedings();
+        renderDiapers();
       }
+    });
+
+  // -------- CONTROL DIARIO DE PAÑALES (SOLO PIPÍ / PIPÍ + POPÓ) --------
+  document
+    .getElementById("btn-new-diaper")
+    .addEventListener("click", () => openDiaperModal(null, "pee"));
+
+  document
+    .getElementById("btn-diaper-prev-day")
+    .addEventListener("click", () => {
+      state.selectedFeedingDate = addDaysToISO(
+        state.selectedFeedingDate || getTodayISO(),
+        -1
+      );
+      renderFeedings();
+      renderDiapers();
+    });
+
+  document
+    .getElementById("btn-diaper-next-day")
+    .addEventListener("click", () => {
+      const next = addDaysToISO(state.selectedFeedingDate || getTodayISO(), 1);
+      if (next <= getTodayISO()) {
+        state.selectedFeedingDate = next;
+        renderFeedings();
+        renderDiapers();
+      }
+    });
+
+  document.querySelectorAll("[data-diaper-type-btn]").forEach((btn) => {
+    btn.addEventListener("click", () =>
+      setDiaperFormType(btn.dataset.diaperTypeBtn)
+    );
+  });
+
+  document
+    .getElementById("subtab-diapers-view")
+    .addEventListener("click", async (e) => {
+      const btn = e.target.closest("[data-action]");
+      if (!btn) return;
+      const { action, id, date } = btn.dataset;
+      const dateISO = state.selectedFeedingDate || getTodayISO();
+
+      if (action === "quick-diaper-pee" || action === "quick-diaper-poop") {
+        const type = action === "quick-diaper-poop" ? "pee_poop" : "pee";
+        const dayDoc = getDayFeedingDoc(dateISO);
+        const nowTime = getNowTimeHHMM();
+        const ts =
+          parseLocalDateTime(dateISO, nowTime)?.getTime() || Date.now();
+        dayDoc.diapers.push({
+          id: createId("dia"),
+          type,
+          time: nowTime,
+          timestampMs: ts,
+          notes: "",
+          by: state.user?.email || "",
+        });
+        await saveDayFeedingDoc(dateISO, dayDoc, { syncLatest: false });
+        showToast(
+          type === "pee_poop"
+            ? `💩 Pipí + Popó registrado · ${nowTime}`
+            : `💧 Solo pipí registrado · ${nowTime}`,
+          type === "pee_poop" ? "peach" : "sky"
+        );
+      } else if (action === "edit-diaper") {
+        const dayDoc = getDayFeedingDoc(dateISO);
+        const entry = dayDoc.diapers.find((d) => d.id === id);
+        if (entry) openDiaperModal(entry);
+      } else if (action === "delete-diaper") {
+        const ok = await confirmAction({
+          title: "¿Eliminar este cambio de pañal?",
+          message: "Se quitará del registro del día.",
+        });
+        if (ok) {
+          const dayDoc = getDayFeedingDoc(dateISO);
+          dayDoc.diapers = dayDoc.diapers.filter((d) => d.id !== id);
+          await saveDayFeedingDoc(dateISO, dayDoc, { syncLatest: false });
+          showToast("Pañal eliminado", "peach");
+        }
+      } else if (action === "select-diaper-day" && date) {
+        state.selectedFeedingDate = date;
+        renderFeedings();
+        renderDiapers();
+      }
+    });
+
+  document
+    .getElementById("form-diaper")
+    .addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const id = document.getElementById("diaper-id").value || null;
+      const dateISO = document.getElementById("diaper-date").value || getTodayISO();
+      const time = document.getElementById("diaper-time").value || getNowTimeHHMM();
+      const type =
+        document.getElementById("diaper-type").value === "pee_poop"
+          ? "pee_poop"
+          : "pee";
+      const notes = document.getElementById("diaper-notes").value.trim();
+
+      const dayDoc = getDayFeedingDoc(dateISO);
+      const ts = parseLocalDateTime(dateISO, time)?.getTime() || Date.now();
+      const entry = {
+        id: id || createId("dia"),
+        type,
+        time,
+        timestampMs: ts,
+        notes,
+        by: state.user?.email || "",
+      };
+
+      if (id) {
+        const idx = dayDoc.diapers.findIndex((d) => d.id === id);
+        if (idx >= 0) dayDoc.diapers[idx] = entry;
+        else dayDoc.diapers.push(entry);
+      } else {
+        dayDoc.diapers.push(entry);
+      }
+
+      state.selectedFeedingDate = dateISO;
+      await saveDayFeedingDoc(dateISO, dayDoc, { syncLatest: false });
+      closeModal("modal-diaper");
+      showToast(
+        id ? "Cambio de pañal actualizado" : "Cambio de pañal guardado",
+        "mint"
+      );
     });
 
   document.querySelectorAll("[data-feeding-type-btn]").forEach((btn) => {

@@ -89,7 +89,7 @@
     <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.4/dist/jspdf.plugin.autotable.min.js"></script>
 
-    <link rel="stylesheet" href="./styles.css?v=1.12.0" />
+    <link rel="stylesheet" href="./styles.css?v=1.13.0" />
   </head>
 
   <body class="is-home bg-ivory text-ink antialiased selection:bg-skyPastel/40">
@@ -569,38 +569,53 @@
         <div id="daily-feeding-alert-banner" class="hidden mb-4"></div>
 
         <!-- ================================================================
-             PESTAÑA 1: CITAS MÉDICAS + TOMAS DIARIAS + FIEBRE Y REMEDIOS
+             PESTAÑA 1: CITAS MÉDICAS + TOMAS DIARIAS + PAÑALES + SALUD
              ================================================================ -->
         <section id="tab-appointments" class="tab-panel space-y-5">
-          <!-- Selector rápido superior: Tomas | Citas | Salud -->
-          <div class="home-subtab-bar grid grid-cols-3 gap-1">
+          <!-- Selector rápido superior: Tomas | Pañales | Citas | Salud -->
+          <div class="home-subtab-bar grid grid-cols-4 gap-0.5 sm:gap-1">
             <button
               type="button"
               data-home-subtab="feedings"
-              class="home-subtab-btn py-2.5 px-2 text-[11px] sm:text-xs font-extrabold transition flex items-center justify-center gap-1"
+              class="home-subtab-btn relative py-2 sm:py-2.5 px-1 sm:px-2 text-[10.5px] sm:text-xs font-extrabold transition flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1"
             >
-              <span>🍼 Tomas</span>
+              <span class="text-sm sm:text-xs leading-none">🍼</span>
+              <span>Tomas</span>
               <span
                 id="feedings-pending-badge"
-                class="hidden text-[10px] font-extrabold px-1.5 py-0.5 rounded-full bg-peach/55 text-[#7C2D12]"
+                class="hidden absolute top-1 right-1 sm:static text-[9px] sm:text-[10px] font-extrabold px-1.5 py-0.25 sm:py-0.5 rounded-full bg-peach/55 text-[#7C2D12]"
+              ></span>
+            </button>
+            <button
+              type="button"
+              data-home-subtab="diapers"
+              class="home-subtab-btn relative py-2 sm:py-2.5 px-1 sm:px-2 text-[10.5px] sm:text-xs font-extrabold transition flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1"
+            >
+              <span class="text-sm sm:text-xs leading-none">🧷</span>
+              <span>Pañales</span>
+              <span
+                id="diapers-today-badge"
+                class="hidden absolute top-1 right-1 sm:static text-[9px] sm:text-[10px] font-extrabold px-1.5 py-0.25 sm:py-0.5 rounded-full bg-skySoft text-inkDark border border-skyPastel/60"
               ></span>
             </button>
             <button
               type="button"
               data-home-subtab="appointments"
-              class="home-subtab-btn active py-2.5 px-2 text-[11px] sm:text-xs font-extrabold transition flex items-center justify-center gap-1"
+              class="home-subtab-btn active py-2 sm:py-2.5 px-1 sm:px-2 text-[10.5px] sm:text-xs font-extrabold transition flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1"
             >
-              <span>📅 Citas</span>
+              <span class="text-sm sm:text-xs leading-none">📅</span>
+              <span>Citas</span>
             </button>
             <button
               type="button"
               data-home-subtab="health"
-              class="home-subtab-btn py-2.5 px-2 text-[11px] sm:text-xs font-extrabold transition flex items-center justify-center gap-1"
+              class="home-subtab-btn relative py-2 sm:py-2.5 px-1 sm:px-2 text-[10.5px] sm:text-xs font-extrabold transition flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1"
             >
-              <span>🌡️ Salud</span>
+              <span class="text-sm sm:text-xs leading-none">🌡️</span>
+              <span>Salud</span>
               <span
                 id="health-24h-dot"
-                class="hidden w-2 h-2 rounded-full bg-[#FB923C]"
+                class="hidden absolute top-1.5 right-2 sm:static w-2 h-2 rounded-full bg-[#FB923C]"
                 title="Registros en las últimas 24 horas"
               ></span>
             </button>
@@ -677,6 +692,76 @@
 
             <!-- Tarjeta 4: Resumen de últimos 7 días -->
             <div id="feeding-weekly-card" class="pastel-card p-4 space-y-3"></div>
+          </div>
+
+          <!-- Sub-vista 1: Control Diario de Pañales (Solo pipí / Pipí + Popó) -->
+          <div id="subtab-diapers-view" class="hidden space-y-4">
+            <div class="flex items-center justify-between gap-2">
+              <div>
+                <h2 class="font-display text-xl font-extrabold text-ink">
+                  Pañales
+                </h2>
+                <p class="text-xs text-muted">
+                  Registro diario sincronizado entre mamá y papá
+                </p>
+              </div>
+              <button
+                id="btn-new-diaper"
+                type="button"
+                class="btn-lavender btn-pill px-3.5 py-2 text-xs inline-flex items-center gap-1 shrink-0"
+              >
+                <span>+ Hora / nota</span>
+              </button>
+            </div>
+
+            <!-- Navegador de fecha (< Anterior | Hoy | Siguiente >) -->
+            <div class="pastel-card px-3 py-2 flex items-center justify-between gap-2">
+              <button
+                id="btn-diaper-prev-day"
+                type="button"
+                class="btn-secondary px-3 py-1.5 text-xs"
+                aria-label="Día anterior"
+              >
+                ← Anterior
+              </button>
+              <span
+                id="diaper-day-label"
+                class="font-display text-sm font-extrabold text-ink text-center"
+                >Hoy</span
+              >
+              <button
+                id="btn-diaper-next-day"
+                type="button"
+                class="btn-secondary px-3 py-1.5 text-xs disabled:opacity-40"
+                aria-label="Día siguiente"
+              >
+                Siguiente →
+              </button>
+            </div>
+
+            <!-- Tarjeta de último popó registrado -->
+            <div id="diaper-last-poop-card"></div>
+
+            <!-- Tarjeta principal de registro rápido (Solo pipí | Pipí + Popó) -->
+            <div id="diaper-quick-card" class="pastel-card p-4 space-y-3"></div>
+
+            <!-- Cronología de pañales del día -->
+            <div class="space-y-2.5">
+              <div class="flex items-center justify-between">
+                <h3 class="text-xs font-bold uppercase tracking-wider text-muted">
+                  Pañales registrados del día
+                </h3>
+                <span
+                  id="diaper-day-count"
+                  class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-skySoft text-inkDark"
+                  >0</span
+                >
+              </div>
+              <div id="diaper-timeline-list" class="space-y-2.5"></div>
+            </div>
+
+            <!-- Resumen últimos 7 días de pañales -->
+            <div id="diaper-weekly-card" class="pastel-card p-4 space-y-3"></div>
           </div>
 
           <!-- Sub-vista A: Citas Médicas -->
@@ -3320,6 +3405,108 @@
     </div>
 
     <!-- ======================================================================
+         MODAL 5E: REGISTRAR / EDITAR PAÑAL (HORA O NOTA PERSONALIZADA)
+         ====================================================================== -->
+    <div
+      id="modal-diaper"
+      class="hidden fixed inset-0 z-50 modal-backdrop flex items-end sm:items-center justify-center p-0 sm:p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="modal-diaper-title"
+    >
+      <div
+        class="modal-sheet w-full sm:max-w-lg bg-white rounded-t-3xl sm:rounded-3xl border border-pearl p-6 shadow-xl"
+      >
+        <div class="flex items-center justify-between mb-4">
+          <h3
+            id="modal-diaper-title"
+            class="font-display text-lg font-extrabold text-ink"
+          >
+            Registrar Cambio de Pañal
+          </h3>
+          <button
+            type="button"
+            data-close-modal="modal-diaper"
+            class="p-2 rounded-xl hover:bg-slate-100 text-muted"
+            aria-label="Cerrar"
+          >
+            ✕
+          </button>
+        </div>
+
+        <form id="form-diaper" class="space-y-4">
+          <input type="hidden" id="diaper-id" />
+          <input type="hidden" id="diaper-type" value="pee" />
+
+          <!-- Selector Solo pipí vs Pipí + Popó -->
+          <div class="home-subtab-bar grid grid-cols-2 gap-1">
+            <button
+              type="button"
+              data-diaper-type-btn="pee"
+              class="home-subtab-btn active py-2.5 px-3 text-xs font-extrabold transition"
+            >
+              💧 Solo pipí
+            </button>
+            <button
+              type="button"
+              data-diaper-type-btn="pee_poop"
+              class="home-subtab-btn py-2.5 px-3 text-xs font-extrabold transition"
+            >
+              💩 Pipí + Popó
+            </button>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label
+                for="diaper-date"
+                class="block text-xs font-bold text-ink mb-1.5"
+                >Fecha *</label
+              >
+              <input id="diaper-date" type="date" required class="pastel-input" />
+            </div>
+            <div>
+              <label
+                for="diaper-time"
+                class="block text-xs font-bold text-ink mb-1.5"
+                >Hora *</label
+              >
+              <input id="diaper-time" type="time" required class="pastel-input" />
+            </div>
+          </div>
+
+          <div>
+            <label
+              for="diaper-notes"
+              class="block text-xs font-bold text-ink mb-1.5"
+              >Observación (opcional)</label
+            >
+            <input
+              id="diaper-notes"
+              type="text"
+              maxlength="120"
+              placeholder="Ej. Bien cargado, consistencia normal…"
+              class="pastel-input"
+            />
+          </div>
+
+          <div class="flex gap-2.5 pt-2">
+            <button
+              type="button"
+              data-close-modal="modal-diaper"
+              class="btn-secondary flex-1 py-3 text-sm"
+            >
+              Cancelar
+            </button>
+            <button type="submit" class="btn-primary flex-1 py-3 text-sm">
+              Guardar pañal
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- ======================================================================
          MODAL 6: CONFIRMACIÓN DE ELIMINACIÓN
          ====================================================================== -->
     <div
@@ -3365,6 +3552,6 @@
     </div>
 
     <!-- Script principal modular ES6+ -->
-    <script type="module" src="./app.js?v=1.12.0"></script>
+    <script type="module" src="./app.js?v=1.13.0"></script>
   </body>
 </html>

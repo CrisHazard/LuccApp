@@ -15,6 +15,8 @@
 - **Check Diario de Tomas, Gotitas y Notificaciones Push Reales (`v1.8.0` – `v1.12.0`):**
   - Registro diario sincronizado con **Leche Materna como protagonista** (**extraída en `ml`**, estándar `120 ml`, y **pecho directo** en 1 toque), **refuerzos diarios de fórmula** (`2×120 ml`) y checklist de gotitas (**Acevit ACD, Zinc y Hierro**) asignables a cualquier toma.
   - Reloj inteligente de intervalo configurable (p. ej. cada 3 horas), resumen de últimos 7 días (materna + refuerzos + gotitas), contador de pendientes en el ícono de la app (**App Badge API**) y notificaciones **Web Push reales** (FCM + Cloudflare Workers Cron) respetando horario silencioso nocturno (`00:00–08:00`) y cierre diario (`21:00`).
+- **Control Diario de Pañales (`v1.13.0`):**
+  - Sub-pestaña dedicada **`🧷 Pañales`** en *Inicio* con registro en 1 toque (**Solo pipí** y **Pipí + Popó**), registro opcional con hora/nota, indicador de **último popó** y resumen interactivo de los últimos 7 días (almacenado en el mismo documento diario sin lecturas adicionales de Firestore).
 - **Perfil del Bebé, Prematuridad y Ficha de Emergencia:**
   - Cálculo automático de **edad cronológica exacta** (meses y días) en cada cita, control, vacuna y fotografía.
   - Soporte para **bebés prematuros**: cálculo bidireccional entre semanas+días de gestación y Fecha Probable de Parto (FPP) para mostrar **edad corregida** en controles, citas y curvas OMS.
