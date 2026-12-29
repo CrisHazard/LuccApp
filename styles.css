@@ -849,9 +849,21 @@ body.is-home .app-main {
   width: 100%;
 }
 
+/* Toast stack cleared below iOS status bar & Dynamic Island blur */
+.toast-stack {
+  top: max(3.6rem, calc(var(--safe-top) + 1.15rem));
+}
+
+@media (min-width: 640px) {
+  .toast-stack {
+    top: 1.25rem;
+  }
+}
+
 /* Toast animations */
 .toast-item {
   animation: toastSlide 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+  box-shadow: 0 12px 28px -8px rgba(4, 9, 20, 0.35);
 }
 
 @keyframes toastSlide {

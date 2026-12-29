@@ -4,6 +4,12 @@ Todos los cambios relevantes de **LuccApp** se documentan en este archivo en ord
 
 ---
 
+## [v1.14.1] — 2026-12-29
+### Corregido
+- **Visibilidad de avisos flotantes (*toasts*) en iOS Safari / PWA:** se añadió margen superior seguro (`.toast-stack` con `top: max(3.6rem, calc(var(--safe-top) + 1.15rem))`) para que las notificaciones flotantes (como *"✓ Todos tus cambios offline se sincronizaron con la nube"*) aparezcan 100% nítidas por debajo de la barra de estado y el difuminado superior de iPhone.
+
+---
+
 ## [v1.14.0] — 2026-12-29
 ### Añadido
 - **Arquitectura Offline-First real (funciona en Modo Avión y con señal rural débil / *Lie-Fi*):**
