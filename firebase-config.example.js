@@ -50,6 +50,8 @@ export const FAMILY_SETTINGS = {
   ],
   // Clave VAPID pública de Web Push (Firebase Console > Configuración > Cloud Messaging > Certificados Push web)
   fcmVapidKey: "",
+  // URL opcional de tu Cloudflare Worker (para el Consultor IA de Papillas en POST /papillas)
+  aiWorkerUrl: "",
 };
 
 /**

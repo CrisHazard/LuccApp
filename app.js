@@ -173,15 +173,38 @@ const DROP_DEFINITIONS = [
   { key: "iron", label: "Hierro", icon: "💧", desc: "Gotas diarias" },
 ];
 
+const COMMON_BABY_FOODS = [
+  "Zapallo camote",
+  "Zanahoria",
+  "Zapallo italiano",
+  "Papa",
+  "Pollo",
+  "Pavo",
+  "Vacuno",
+  "Avena",
+  "Arroz",
+  "Quinoa",
+  "Manzana",
+  "Pera",
+  "Plátano",
+  "Palta",
+  "Brócoli",
+  "Lentejas",
+  "Aceite canola/oliva",
+];
+
+const DEFAULT_AI_WORKER_URL = "https://luccapp-push-worker.cristophazard.workers.dev";
+
 const state = {
   mode: isFirebaseConfigured ? "firebase" : "demo", // 'firebase' | 'demo'
   user: null,
   activeTab: "appointments",
-  homeSubtab: "appointments", // 'feedings' | 'appointments' | 'health'
+  homeSubtab: "appointments", // 'feedings' | 'diapers' | 'appointments' | 'health'
+  foodSubview: "milk", // 'milk' | 'solids'
   omsAgeMode: "corrected", // 'corrected' | 'chronological' | 'compare' (cuando es prematuro)
   babyProfile: { ...DEFAULT_BABY_PROFILE, contacts: { ...DEFAULT_BABY_PROFILE.contacts } },
   feedingSettings: { ...DEFAULT_FEEDING_SETTINGS },
-  dailyFeedingsMap: {}, // { 'YYYY-MM-DD': { date, feedings: [], drops: {} } }
+  dailyFeedingsMap: {}, // { 'YYYY-MM-DD': { date, feedings: [], drops: {}, diapers: [] } }
   selectedFeedingDate: "",
   pushTokens: [],
   swRegistration: null,
@@ -190,6 +213,11 @@ const state = {
   measurements: [],
   vaccines: [],
   memories: [],
+  recipes: [],
+  testedFoods: [],
+  aiSolidsMode: "weekly_batch",
+  aiSolidsResponse: null,
+  recipeFilter: "all", // 'all' | 'frozen' | 'loved'
   memoriesLimit: MEMORIES_PAGE_SIZE,
   hasMoreMemories: false,
   // Filtros
@@ -666,6 +694,8 @@ function loadDemoData() {
         parsed.dailyFeedingsMap && typeof parsed.dailyFeedingsMap === "object"
           ? parsed.dailyFeedingsMap
           : {};
+      state.recipes = Array.isArray(parsed.recipes) ? parsed.recipes : [];
+      state.testedFoods = Array.isArray(parsed.testedFoods) ? parsed.testedFoods : [];
       return;
     }
   } catch (e) {
@@ -782,6 +812,8 @@ function saveDemoData() {
         memories: state.memories,
         feedingSettings: state.feedingSettings,
         dailyFeedingsMap: state.dailyFeedingsMap,
+        recipes: state.recipes,
+        testedFoods: state.testedFoods,
       })
     );
   } catch (err) {
@@ -1042,6 +1074,35 @@ function subscribeFirestoreData() {
     (err) => console.error("Error leyendo tokens push:", err)
   );
 
+  // 9. Recetario de Papillas y stock en congelador (100% offline-first)
+  const unsubRecipes = onSnapshot(
+    collection(famRef, "recipes"),
+    { includeMetadataChanges: true },
+    (snap) => {
+      updatePendingSyncSource("recipes", snap.metadata.hasPendingWrites);
+      state.recipes = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      renderSolids();
+    },
+    (err) => console.error("Error leyendo recetas:", err)
+  );
+
+  // 10. Alimentos ya probados por el bebé (contexto para Consultor IA)
+  const unsubSolidsProfile = onSnapshot(
+    doc(famRef, "meta", "solidsProfile"),
+    { includeMetadataChanges: true },
+    (snap) => {
+      updatePendingSyncSource("solidsProfile", snap.metadata.hasPendingWrites);
+      if (snap.exists()) {
+        const data = snap.data();
+        state.testedFoods = Array.isArray(data.foods) ? data.foods : [];
+      } else {
+        state.testedFoods = [];
+      }
+      renderSolids();
+    },
+    (err) => console.error("Error leyendo alimentos probados:", err)
+  );
+
   state.unsubscribers.push(
     unsubProfile,
     unsubAppointments,
@@ -1050,7 +1111,9 @@ function subscribeFirestoreData() {
     unsubHealth,
     unsubFeedingSettings,
     unsubDailyFeedings,
-    unsubPushTokens
+    unsubPushTokens,
+    unsubRecipes,
+    unsubSolidsProfile
   );
 
   // 9. Recuerdos paginados (cuida transferencia gratuita de Firestore)
@@ -1536,6 +1599,7 @@ function renderHeader() {
 function renderAll() {
   renderHeader();
   renderFeedings();
+  renderSolids();
   renderDiapers();
   renderAppointments();
   renderHealthLogs();
@@ -3408,6 +3472,600 @@ function openFeedingSettingsModal() {
   openModal("modal-feeding-settings");
 }
 
+function switchFoodSubview(view) {
+  state.foodSubview = view === "solids" ? "solids" : "milk";
+  document.querySelectorAll("[data-food-subview]").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.foodSubview === state.foodSubview);
+  });
+  const milkEl = document.getElementById("food-subview-milk");
+  const solidsEl = document.getElementById("food-subview-solids");
+  if (milkEl) milkEl.classList.toggle("hidden", state.foodSubview !== "milk");
+  if (solidsEl) solidsEl.classList.toggle("hidden", state.foodSubview !== "solids");
+  if (state.foodSubview === "solids") renderSolids();
+}
+
+/* ============================================================================
+   SUB-VISTA 0B: CONSULTOR IA DE PAPILLAS (MINSAL/OMS), CONGELADOR Y RECETARIO
+   ============================================================================ */
+
+async function saveTestedFoodsList(foods) {
+  const clean = [...new Set(foods.map((f) => String(f).trim()).filter(Boolean))];
+  state.testedFoods = clean;
+  renderSolids();
+  if (state.mode === "firebase") {
+    return awaitFirestoreWrite(
+      setDoc(
+        doc(getFamilyRef(), "meta", "solidsProfile"),
+        {
+          foods: clean,
+          updatedAt: serverTimestamp(),
+          updatedBy: state.user?.email || "",
+        },
+        { merge: true }
+      )
+    );
+  } else {
+    saveDemoData();
+    return { synced: true, queued: false };
+  }
+}
+
+function getRecipeMealBadge(mealType) {
+  if (mealType === "postre_fruta") {
+    return { label: "🍎 Postre fruta", cls: "bg-peachSoft text-[#7C2D12] border border-peach/70" };
+  }
+  if (mealType === "cena_suave") {
+    return { label: "🌙 Cena suave", cls: "bg-lavenderSoft text-[#4C1D95] border border-lavender/70" };
+  }
+  return { label: "🥣 Papilla salada", cls: "bg-mintSoft text-[#14532D] border border-mint/70" };
+}
+
+function getDaysSinceISO(dateISO) {
+  if (!dateISO) return null;
+  const dt = parseLocalDate(dateISO);
+  const today = parseLocalDate(getTodayISO());
+  if (!dt || !today) return null;
+  return Math.max(0, Math.round((today - dt) / 86400000));
+}
+
+function renderSolidsAIResults() {
+  const wrap = document.getElementById("solids-ai-results");
+  if (!wrap) return;
+  const res = state.aiSolidsResponse;
+  if (!res || !Array.isArray(res.recipes) || res.recipes.length === 0) {
+    wrap.classList.add("hidden");
+    wrap.innerHTML = "";
+    return;
+  }
+
+  wrap.classList.remove("hidden");
+  wrap.innerHTML = `
+    ${
+      res.summary
+        ? `<p class="text-xs text-ink bg-white/85 rounded-2xl p-3 leading-relaxed">
+            ${escapeHTML(res.summary)}
+          </p>`
+        : ""
+    }
+    ${res.recipes
+      .map((rec, idx) => {
+        const badge = getRecipeMealBadge(rec.mealType);
+        const ingredients = Array.isArray(rec.ingredients) ? rec.ingredients : [];
+        const steps = Array.isArray(rec.steps) ? rec.steps : [];
+        const nutrients = Array.isArray(rec.nutrientsFocus) ? rec.nutrientsFocus : [];
+        const freezeTag = rec.freezable
+          ? `❄️ Congela bien (hasta ${Number(rec.freezerDays) || 30}d)`
+          : `🥣 Mejor fresca (${Number(rec.fridgeDays) || 2}d refri)`;
+
+        return `
+          <article class="rounded-3xl bg-white/95 border border-lavender/45 p-4 space-y-3 shadow-sm">
+            <div class="space-y-1.5">
+              <div class="flex flex-wrap items-center gap-1.5">
+                <span class="text-[10px] font-extrabold px-2.5 py-0.5 rounded-full ${badge.cls}">
+                  ${badge.label}
+                </span>
+                <span class="text-[10px] font-bold px-2.5 py-0.5 rounded-full ${
+                  rec.freezable
+                    ? "bg-skySoft text-inkDark border border-skyPastel/70"
+                    : "bg-peachSoft text-[#7C2D12] border border-peach/70"
+                }">
+                  ${escapeHTML(freezeTag)}
+                </span>
+                ${
+                  rec.prepMinutes
+                    ? `<span class="text-[10px] font-semibold text-muted">⏱ ${Number(rec.prepMinutes)} min</span>`
+                    : ""
+                }
+              </div>
+              <h4 class="font-display text-base font-extrabold text-ink leading-snug">
+                ${escapeHTML(rec.title)}
+              </h4>
+              <p class="text-[11px] text-muted">
+                Rinde <strong>${Number(rec.portions) || 6} porciones</strong> (${escapeHTML(
+          rec.portionSize || "60–80 g"
+        )}) · ${escapeHTML(rec.textureNote || "Puré suave sin grumos")}
+              </p>
+              ${
+                nutrients.length > 0
+                  ? `<div class="flex flex-wrap gap-1 pt-0.5">
+                      ${nutrients
+                        .slice(0, 4)
+                        .map(
+                          (n) =>
+                            `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-lavenderSoft/80 text-[#4C1D95]">✦ ${escapeHTML(
+                              n
+                            )}</span>`
+                        )
+                        .join("")}
+                    </div>`
+                  : ""
+              }
+            </div>
+
+            <div class="rounded-2xl bg-ivory p-3 space-y-2 text-xs text-ink">
+              <div>
+                <p class="font-extrabold text-[11px] text-muted uppercase mb-1">Ingredientes del lote</p>
+                <ul class="list-disc pl-4 space-y-0.5">
+                  ${ingredients.map((i) => `<li>${escapeHTML(i)}</li>`).join("")}
+                </ul>
+              </div>
+              ${
+                steps.length > 0
+                  ? `<div class="pt-1">
+                      <p class="font-extrabold text-[11px] text-muted uppercase mb-1">Preparación</p>
+                      <ol class="list-decimal pl-4 space-y-1">
+                        ${steps.map((s) => `<li>${escapeHTML(s)}</li>`).join("")}
+                      </ol>
+                    </div>`
+                  : ""
+              }
+            </div>
+
+            ${
+              rec.freezeGuide
+                ? `<p class="text-[11px] text-ink bg-skySoft/70 border border-skyPastel/50 rounded-2xl px-3 py-2 leading-relaxed">
+                    <strong>❄️ Congelación y servido:</strong> ${escapeHTML(rec.freezeGuide)}
+                  </p>`
+                : ""
+            }
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-0.5">
+              <button
+                type="button"
+                data-action="save-ai-recipe"
+                data-ai-index="${idx}"
+                class="btn-lavender btn-pill py-2.5 px-3 text-xs"
+              >
+                ⭐ Guardar receta
+              </button>
+              <button
+                type="button"
+                data-action="save-and-freeze-ai-recipe"
+                data-ai-index="${idx}"
+                class="btn-primary btn-pill py-2.5 px-3 text-xs"
+              >
+                ❄️ Guardar + Congelé (${Number(rec.portions) || 6})
+              </button>
+            </div>
+          </article>
+        `;
+      })
+      .join("")}
+    ${
+      res.pediatricNote
+        ? `<p class="text-[11px] text-muted text-center px-2 leading-relaxed">
+            🩺 ${escapeHTML(res.pediatricNote)}
+          </p>`
+        : ""
+    }
+  `;
+}
+
+function renderSolids() {
+  const babyName = state.babyProfile.name || "Lucca";
+  const totalFrozen = state.recipes.reduce(
+    (acc, r) => acc + Math.max(0, Number(r.frozenPortions) || 0),
+    0
+  );
+
+  // Badge de porciones en congelador en la pestaña Papillas IA
+  const freezerBadge = document.getElementById("solids-freezer-badge");
+  if (freezerBadge) {
+    if (totalFrozen > 0) {
+      freezerBadge.textContent = `❄️ ${totalFrozen}`;
+      freezerBadge.classList.remove("hidden");
+    } else {
+      freezerBadge.classList.add("hidden");
+    }
+  }
+
+  // 1. Contexto pediátrico (edad cronológica + corregida + alergias)
+  const ctxBanner = document.getElementById("solids-context-banner");
+  if (ctxBanner) {
+    const age = state.babyProfile.birthDate
+      ? calculateBabyAge(state.babyProfile.birthDate)
+      : null;
+    const corr = calculateCorrectedAge();
+    const allergies = (state.babyProfile.allergies || "").trim() || "Ninguna registrada";
+    ctxBanner.innerHTML = `
+      <div class="rounded-3xl bg-skySoft/80 border border-skyPastel/60 px-4 py-3 text-[11px] text-ink space-y-1 leading-relaxed">
+        <p class="font-bold">
+          👶 ${escapeHTML(babyName)}${
+      age?.valid ? ` · Cron.: ${escapeHTML(age.text)}` : ""
+    }${corr?.valid ? ` · Corr.: ${escapeHTML(corr.text)}` : ""} · Alergias: ${escapeHTML(
+      allergies
+    )}
+        </p>
+        <p class="text-muted">
+          Guía referencial MINSAL Chile / OMS (sin miel, sal ni azúcar &lt; 1 año). Valida el inicio de sólidos y alérgenos con tu pediatra.
+        </p>
+      </div>
+    `;
+  }
+
+  // 2. Alimentos probados
+  const testedLabel = document.getElementById("solids-tested-summary-label");
+  if (testedLabel) {
+    testedLabel.textContent = `🥑 Alimentos probados por ${babyName} (${state.testedFoods.length})`;
+  }
+  const testedChipsEl = document.getElementById("solids-tested-chips");
+  if (testedChipsEl) {
+    const allFoods = [
+      ...new Set([...COMMON_BABY_FOODS, ...state.testedFoods]),
+    ];
+    const testedLower = new Set(state.testedFoods.map((f) => f.toLowerCase()));
+    testedChipsEl.innerHTML = allFoods
+      .map((food) => {
+        const active = testedLower.has(food.toLowerCase());
+        return `
+          <button
+            type="button"
+            data-action="toggle-tested-food"
+            data-food="${escapeHTML(food)}"
+            class="filter-chip text-xs ${active ? "active" : ""}"
+          >
+            ${active ? "✓ " : ""}${escapeHTML(food)}
+          </button>
+        `;
+      })
+      .join("");
+  }
+
+  // 3. Resultados IA actuales (si hay)
+  renderSolidsAIResults();
+
+  // 4. Mi Recetario y Stock en Congelador (100% offline)
+  const listEl = document.getElementById("solids-recipes-list");
+  const countEl = document.getElementById("solids-recipes-count");
+  if (countEl) countEl.textContent = String(state.recipes.length);
+  if (!listEl) return;
+
+  const sorted = [...state.recipes].sort((a, b) => {
+    const aF = Number(a.frozenPortions) || 0;
+    const bF = Number(b.frozenPortions) || 0;
+    if ((bF > 0) !== (aF > 0)) return bF > 0 ? 1 : -1;
+    return (b.updatedAtMs || 0) - (a.updatedAtMs || 0);
+  });
+
+  const filtered = sorted.filter((r) => {
+    if (state.recipeFilter === "frozen") return (Number(r.frozenPortions) || 0) > 0;
+    if (state.recipeFilter === "loved") return r.reaction === "loved";
+    return true;
+  });
+
+  if (state.recipes.length === 0) {
+    listEl.innerHTML = `
+      <div class="pastel-card p-6 text-center space-y-2">
+        <p class="font-display text-base font-extrabold text-ink">
+          Tu recetario de papillas está listo
+        </p>
+        <p class="text-xs text-muted leading-relaxed">
+          Pide sugerencias arriba con <strong>✨ Sugerir 3 papillas</strong> o guarda una receta de tu pediatra con <strong>+ Propia</strong>. Todo lo que guardes aquí se podrá consultar incluso sin internet.
+        </p>
+      </div>
+    `;
+    return;
+  }
+
+  if (filtered.length === 0) {
+    listEl.innerHTML = `
+      <div class="pastel-card p-5 text-center text-xs text-muted">
+        No hay recetas en este filtro todavía.
+      </div>
+    `;
+    return;
+  }
+
+  listEl.innerHTML = filtered
+    .map((rec) => {
+      const badge = getRecipeMealBadge(rec.mealType);
+      const frozenCount = Math.max(0, Number(rec.frozenPortions) || 0);
+      const defaultBatch = Math.max(1, Number(rec.portions) || 6);
+      const frozenDays = rec.frozenDate ? getDaysSinceISO(rec.frozenDate) : null;
+      const isOldBatch = frozenCount > 0 && frozenDays !== null && frozenDays >= 25;
+      const ingredients = Array.isArray(rec.ingredients) ? rec.ingredients : [];
+      const steps = Array.isArray(rec.steps) ? rec.steps : [];
+
+      return `
+        <article class="pastel-card p-4 space-y-3">
+          <div class="flex items-start justify-between gap-2">
+            <div class="min-w-0 space-y-1">
+              <div class="flex flex-wrap items-center gap-1.5">
+                <span class="text-[10px] font-extrabold px-2.5 py-0.5 rounded-full ${badge.cls}">
+                  ${badge.label}
+                </span>
+                ${
+                  rec.stageTag
+                    ? `<span class="text-[10px] font-semibold text-muted">${escapeHTML(
+                        rec.stageTag
+                      )}</span>`
+                    : ""
+                }
+              </div>
+              <h4 class="font-display text-base font-extrabold text-ink leading-snug">
+                ${escapeHTML(rec.title)}
+              </h4>
+            </div>
+            <div class="flex items-center gap-1 shrink-0">
+              <button
+                type="button"
+                data-action="edit-recipe"
+                data-id="${escapeHTML(rec.id)}"
+                class="px-2 py-1 rounded-xl text-[11px] font-semibold text-muted hover:bg-slate-100 hover:text-ink"
+              >
+                Editar
+              </button>
+              <button
+                type="button"
+                data-action="delete-recipe"
+                data-id="${escapeHTML(rec.id)}"
+                class="px-2 py-1 rounded-xl text-[11px] font-semibold text-rose-500 hover:bg-rose-50"
+              >
+                Eliminar
+              </button>
+            </div>
+          </div>
+
+          <!-- Stock en Congelador (Batch Cooking) -->
+          <div class="rounded-2xl p-3 flex flex-wrap items-center justify-between gap-2 ${
+            frozenCount > 0
+              ? isOldBatch
+                ? "pastel-card-peach"
+                : "bg-skySoft/80 border border-skyPastel/60"
+              : "bg-ivory border border-pearl"
+          }">
+            <div class="min-w-0 text-xs">
+              ${
+                frozenCount > 0
+                  ? `<p class="font-extrabold text-ink">
+                      ❄️ ${frozenCount} ${
+                      frozenCount === 1 ? "porción" : "porciones"
+                    } en congelador
+                    </p>
+                    <p class="text-[11px] text-muted">
+                      ${
+                        rec.frozenDate
+                          ? `Preparado el ${escapeHTML(
+                              formatDateES(rec.frozenDate, {
+                                weekday: "short",
+                                day: "numeric",
+                                month: "short",
+                              })
+                            )}${
+                              frozenDays !== null
+                                ? ` (${
+                                    frozenDays === 0
+                                      ? "hoy"
+                                      : frozenDays === 1
+                                      ? "hace 1 día"
+                                      : `hace ${frozenDays} días`
+                                  })`
+                                : ""
+                            }`
+                          : "Listo para descongelar"
+                      }${isOldBatch ? " · ⚠️ Cerca de 30 días" : ""}
+                    </p>`
+                  : `<p class="text-[11px] text-muted font-semibold">
+                      ❄️ Sin porciones en congelador (lote base: ${defaultBatch})
+                    </p>`
+              }
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              ${
+                frozenCount > 0
+                  ? `<button
+                      type="button"
+                      data-action="consume-recipe-portion"
+                      data-id="${escapeHTML(rec.id)}"
+                      class="btn-primary btn-pill px-3 py-1.5 text-[11px]"
+                    >
+                      -1 servida
+                    </button>`
+                  : ""
+              }
+              <button
+                type="button"
+                data-action="cook-recipe-batch"
+                data-id="${escapeHTML(rec.id)}"
+                class="btn-secondary btn-pill px-3 py-1.5 text-[11px]"
+              >
+                + Lote (${defaultBatch})
+              </button>
+            </div>
+          </div>
+
+          <!-- Reacción de Lucca (1 toque) -->
+          <div class="flex items-center justify-between gap-2 flex-wrap">
+            <span class="text-[11px] font-bold text-muted">Reacción de ${escapeHTML(
+              babyName
+            )}:</span>
+            <div class="flex items-center gap-1">
+              ${[
+                { val: "loved", label: "😍 Le encantó" },
+                { val: "ok", label: "😐 Normal" },
+                { val: "disliked", label: "🙅 No gustó" },
+              ]
+                .map(
+                  (opt) => `
+                  <button
+                    type="button"
+                    data-action="set-recipe-reaction"
+                    data-id="${escapeHTML(rec.id)}"
+                    data-reaction="${opt.val}"
+                    class="filter-chip text-[11px] py-1 px-2.5 ${
+                      rec.reaction === opt.val ? "active" : ""
+                    }"
+                  >
+                    ${opt.label}
+                  </button>
+                `
+                )
+                .join("")}
+            </div>
+          </div>
+
+          <!-- Detalle desplegable de ingredientes, pasos y congelación -->
+          <details class="growth-date-details">
+            <summary>
+              <span>📖 Ver ingredientes, pasos y congelación</span>
+              <span class="details-chevron" aria-hidden="true">▾</span>
+            </summary>
+            <div class="pt-2.5 space-y-2.5 text-xs text-ink">
+              ${
+                ingredients.length > 0
+                  ? `<div class="rounded-2xl bg-ivory p-3">
+                      <p class="font-extrabold text-[11px] text-muted uppercase mb-1">Ingredientes (${defaultBatch} porc.)</p>
+                      <ul class="list-disc pl-4 space-y-0.5">
+                        ${ingredients.map((i) => `<li>${escapeHTML(i)}</li>`).join("")}
+                      </ul>
+                    </div>`
+                  : ""
+              }
+              ${
+                steps.length > 0
+                  ? `<div class="rounded-2xl bg-ivory p-3">
+                      <p class="font-extrabold text-[11px] text-muted uppercase mb-1">Preparación</p>
+                      <ol class="list-decimal pl-4 space-y-1">
+                        ${steps.map((s) => `<li>${escapeHTML(s)}</li>`).join("")}
+                      </ol>
+                    </div>`
+                  : ""
+              }
+              ${
+                rec.freezeGuide
+                  ? `<p class="text-[11px] text-muted bg-skySoft/60 rounded-2xl px-3 py-2 leading-relaxed">
+                      <strong class="text-ink">❄️ Congelación y servido:</strong> ${escapeHTML(
+                        rec.freezeGuide
+                      )}
+                    </p>`
+                  : ""
+              }
+            </div>
+          </details>
+        </article>
+      `;
+    })
+    .join("");
+}
+
+function openRecipeModal(rec = null) {
+  document.getElementById("modal-recipe-title").textContent = rec
+    ? "Editar Receta de Papilla"
+    : "Nueva Receta de Papilla";
+  document.getElementById("recipe-id").value = rec?.id || "";
+  document.getElementById("recipe-title").value = rec?.title || "";
+  document.getElementById("recipe-meal-type").value = rec?.mealType || "papilla_salada";
+  document.getElementById("recipe-portions").value = rec?.portions || 6;
+  document.getElementById("recipe-ingredients").value = Array.isArray(rec?.ingredients)
+    ? rec.ingredients.join("\n")
+    : "";
+  document.getElementById("recipe-steps").value = Array.isArray(rec?.steps)
+    ? rec.steps.join("\n")
+    : "";
+  document.getElementById("recipe-freeze-guide").value = rec?.freezeGuide || "";
+  document.getElementById("recipe-frozen-count").value = rec?.frozenPortions ?? 0;
+  document.getElementById("recipe-reaction").value = rec?.reaction || "none";
+  openModal("modal-recipe");
+}
+
+async function askSolidsAI() {
+  if (!navigator.onLine) {
+    showToast(
+      "Necesitas señal para consultar a la IA. Tus recetas guardadas sí funcionan sin internet.",
+      "peach"
+    );
+    return;
+  }
+
+  const btn = document.getElementById("btn-ask-solids-ai");
+  const loading = document.getElementById("solids-ai-loading");
+  const ingredientsHint = (
+    document.getElementById("solids-ai-ingredients")?.value || ""
+  ).trim();
+  const batchPortions =
+    parseInt(document.getElementById("solids-ai-portions")?.value, 10) || 6;
+
+  const workerBase = (
+    FAMILY_SETTINGS.aiWorkerUrl || DEFAULT_AI_WORKER_URL
+  ).replace(/\/+$/, "");
+
+  if (state.mode !== "firebase" || !auth?.currentUser) {
+    showToast("Inicia sesión con tu cuenta de Google para usar el consultor IA.", "peach");
+    return;
+  }
+
+  btn.disabled = true;
+  if (loading) loading.classList.remove("hidden");
+
+  try {
+    const idToken = await auth.currentUser.getIdToken();
+    const age = state.babyProfile.birthDate
+      ? calculateBabyAge(state.babyProfile.birthDate)
+      : null;
+    const corr = calculateCorrectedAge();
+
+    const response = await fetch(`${workerBase}/papillas`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${idToken}`,
+      },
+      body: JSON.stringify({
+        babyName: state.babyProfile.name || "Lucca",
+        chronologicalAge: age?.valid ? age.text : "6 meses",
+        correctedAge: corr?.valid ? corr.text : "",
+        allergies: (state.babyProfile.allergies || "").trim() || "Ninguna conocida",
+        testedFoods: state.testedFoods,
+        mode: state.aiSolidsMode,
+        ingredientsHint,
+        batchPortions,
+      }),
+    });
+
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || !data.ok) {
+      throw new Error(
+        data.error ||
+          "No se pudo conectar con el consultor IA. Verifica que tu Cloudflare Worker esté actualizado."
+      );
+    }
+
+    state.aiSolidsResponse = {
+      summary: data.summary || "",
+      pediatricNote: data.pediatricNote || "",
+      recipes: Array.isArray(data.recipes) ? data.recipes : [],
+    };
+    renderSolidsAIResults();
+    showToast("✨ ¡3 ideas de papillas listas para Lucca!", "mint");
+  } catch (err) {
+    console.error("Error consultando Papillas IA:", err);
+    showToast(err.message || "Error consultando IA. Intenta nuevamente.", "peach");
+  } finally {
+    btn.disabled = false;
+    if (loading) loading.classList.add("hidden");
+  }
+}
+
 function isIOSDevice() {
   return /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
 }
@@ -5102,6 +5760,8 @@ function exportBackupJSON() {
     memories: state.memories,
     feedingSettings: state.feedingSettings,
     dailyFeedingsMap: state.dailyFeedingsMap,
+    recipes: state.recipes,
+    testedFoods: state.testedFoods,
   };
 
   const json = JSON.stringify(backup, null, 2);
@@ -7141,6 +7801,225 @@ function bindEvents() {
     btn.addEventListener("click", () => switchHomeSubtab(btn.dataset.homeSubtab));
   });
 
+  // Selector interno dentro de Comida (Leche y Gotas | Papillas IA)
+  document.querySelectorAll("[data-food-subview]").forEach((btn) => {
+    btn.addEventListener("click", () => switchFoodSubview(btn.dataset.foodSubview));
+  });
+
+  // -------- CONSULTOR IA DE PAPILLAS, RECETARIO Y CONGELADOR --------
+  document
+    .getElementById("solids-ai-modes")
+    .addEventListener("click", (e) => {
+      const chip = e.target.closest("[data-ai-mode]");
+      if (!chip) return;
+      state.aiSolidsMode = chip.dataset.aiMode;
+      document
+        .querySelectorAll("[data-ai-mode]")
+        .forEach((c) => c.classList.toggle("active", c === chip));
+    });
+
+  document
+    .getElementById("btn-ask-solids-ai")
+    .addEventListener("click", askSolidsAI);
+
+  document
+    .getElementById("btn-new-recipe")
+    .addEventListener("click", () => openRecipeModal());
+
+  document
+    .getElementById("solids-recipe-filters")
+    .addEventListener("click", (e) => {
+      const chip = e.target.closest("[data-recipe-filter]");
+      if (!chip) return;
+      state.recipeFilter = chip.dataset.recipeFilter;
+      document
+        .querySelectorAll("[data-recipe-filter]")
+        .forEach((c) => c.classList.toggle("active", c === chip));
+      renderSolids();
+    });
+
+  document
+    .getElementById("form-add-tested-food")
+    .addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const input = document.getElementById("solids-custom-food-input");
+      const food = (input?.value || "").trim();
+      if (!food) return;
+      const exists = state.testedFoods.some(
+        (f) => f.toLowerCase() === food.toLowerCase()
+      );
+      if (!exists) {
+        await saveTestedFoodsList([...state.testedFoods, food]);
+        showToast(`🥑 ${food} agregado a alimentos probados`, "mint");
+      }
+      input.value = "";
+    });
+
+  document
+    .getElementById("food-subview-solids")
+    .addEventListener("click", async (e) => {
+      const btn = e.target.closest("[data-action]");
+      if (!btn) return;
+      const { action, id, aiIndex, food, reaction } = btn.dataset;
+
+      if (action === "toggle-tested-food" && food) {
+        const lower = food.toLowerCase();
+        const exists = state.testedFoods.some((f) => f.toLowerCase() === lower);
+        const next = exists
+          ? state.testedFoods.filter((f) => f.toLowerCase() !== lower)
+          : [...state.testedFoods, food];
+        await saveTestedFoodsList(next);
+      } else if (
+        action === "save-ai-recipe" ||
+        action === "save-and-freeze-ai-recipe"
+      ) {
+        const idx = Number(aiIndex);
+        const rec = state.aiSolidsResponse?.recipes?.[idx];
+        if (!rec) return;
+        const freezeNow = action === "save-and-freeze-ai-recipe";
+        const portions = Math.max(1, Number(rec.portions) || 6);
+        const res = await saveCollectionItem("recipes", null, {
+          title: rec.title || "Papilla sugerida",
+          stageTag: rec.stageTag || "6+ meses",
+          mealType: rec.mealType || "papilla_salada",
+          portions,
+          portionSize: rec.portionSize || "60–80 g",
+          prepMinutes: Number(rec.prepMinutes) || 20,
+          ingredients: Array.isArray(rec.ingredients) ? rec.ingredients : [],
+          steps: Array.isArray(rec.steps) ? rec.steps : [],
+          textureNote: rec.textureNote || "",
+          freezable: Boolean(rec.freezable),
+          freezerDays: Number(rec.freezerDays) || 30,
+          fridgeDays: Number(rec.fridgeDays) || 2,
+          freezeGuide: rec.freezeGuide || "",
+          nutrientsFocus: Array.isArray(rec.nutrientsFocus) ? rec.nutrientsFocus : [],
+          frozenPortions: freezeNow ? portions : 0,
+          frozenDate: freezeNow ? getTodayISO() : "",
+          reaction: "none",
+          source: "gemini",
+          updatedAtMs: Date.now(),
+        });
+        showToast(
+          res?.queued
+            ? "☁️ Receta guardada en tu celular"
+            : freezeNow
+            ? `❄️ Receta guardada con ${portions} porciones en congelador`
+            : "⭐ Receta guardada en tu recetario",
+          "mint"
+        );
+      } else if (action === "consume-recipe-portion" && id) {
+        const rec = state.recipes.find((r) => r.id === id);
+        if (!rec) return;
+        const nextCount = Math.max(0, (Number(rec.frozenPortions) || 0) - 1);
+        const res = await saveCollectionItem("recipes", id, {
+          frozenPortions: nextCount,
+          frozenDate: nextCount > 0 ? rec.frozenDate || getTodayISO() : "",
+          updatedAtMs: Date.now(),
+        });
+        showToast(
+          res?.queued
+            ? `☁️ Servida (-1) · quedan ${nextCount} (pendiente sincronizar)`
+            : nextCount > 0
+            ? `🥣 ¡Servida! Quedan ${nextCount} porciones en congelador`
+            : "🥣 ¡Última porción servida! Congelador vacío para esta receta",
+          "sky"
+        );
+      } else if (action === "cook-recipe-batch" && id) {
+        const rec = state.recipes.find((r) => r.id === id);
+        if (!rec) return;
+        const batch = Math.max(1, Number(rec.portions) || 6);
+        const nextCount = (Number(rec.frozenPortions) || 0) + batch;
+        await saveCollectionItem("recipes", id, {
+          frozenPortions: nextCount,
+          frozenDate: getTodayISO(),
+          updatedAtMs: Date.now(),
+        });
+        showToast(
+          `❄️ +${batch} porciones congeladas hoy (total: ${nextCount})`,
+          "mint"
+        );
+      } else if (action === "set-recipe-reaction" && id && reaction) {
+        const rec = state.recipes.find((r) => r.id === id);
+        if (!rec) return;
+        const nextReaction = rec.reaction === reaction ? "none" : reaction;
+        await saveCollectionItem("recipes", id, {
+          reaction: nextReaction,
+          updatedAtMs: Date.now(),
+        });
+      } else if (action === "edit-recipe" && id) {
+        const rec = state.recipes.find((r) => r.id === id);
+        if (rec) openRecipeModal(rec);
+      } else if (action === "delete-recipe" && id) {
+        const rec = state.recipes.find((r) => r.id === id);
+        const ok = await confirmAction({
+          title: "¿Eliminar esta receta?",
+          message: `Se quitará "${rec?.title || "esta papilla"}" de tu recetario.`,
+        });
+        if (ok) {
+          await deleteCollectionItem("recipes", id);
+          showToast("Receta eliminada", "peach");
+        }
+      }
+    });
+
+  document
+    .getElementById("form-recipe")
+    .addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const id = document.getElementById("recipe-id").value || null;
+      const title = document.getElementById("recipe-title").value.trim();
+      const mealType = document.getElementById("recipe-meal-type").value;
+      const portions =
+        parseInt(document.getElementById("recipe-portions").value, 10) || 6;
+      const ingredients = document
+        .getElementById("recipe-ingredients")
+        .value.split(/\r?\n/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const steps = document
+        .getElementById("recipe-steps")
+        .value.split(/\r?\n/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const freezeGuide = document.getElementById("recipe-freeze-guide").value.trim();
+      const frozenPortions = Math.max(
+        0,
+        parseInt(document.getElementById("recipe-frozen-count").value, 10) || 0
+      );
+      const reaction = document.getElementById("recipe-reaction").value || "none";
+      const existing = id ? state.recipes.find((r) => r.id === id) : null;
+
+      const payload = {
+        title,
+        mealType,
+        portions,
+        ingredients,
+        steps,
+        freezeGuide,
+        frozenPortions,
+        frozenDate:
+          frozenPortions > 0
+            ? existing?.frozenDate || getTodayISO()
+            : "",
+        reaction,
+        freezable: true,
+        stageTag: existing?.stageTag || "Receta familiar",
+        source: existing?.source || "manual",
+        updatedAtMs: Date.now(),
+      };
+
+      const res = await saveCollectionItem("recipes", id, payload);
+      closeModal("modal-recipe");
+      showToast(
+        res?.queued
+          ? "☁️ Receta guardada en tu celular · subirá al volver la señal"
+          : id
+          ? "Receta actualizada"
+          : "⭐ Receta guardada en tu recetario",
+        res?.queued ? "peach" : "mint"
+      );
+    });
+
   // Banner persistente "Ir a Tomas"
   document
     .getElementById("daily-feeding-alert-banner")
@@ -7148,6 +8027,7 @@ function bindEvents() {
       if (e.target.closest("#btn-jump-to-feedings")) {
         switchTab("appointments");
         switchHomeSubtab("feedings");
+        switchFoodSubview("milk");
       }
     });
 
@@ -7165,6 +8045,7 @@ function bindEvents() {
   const jumpHeroToFeedings = () => {
     switchTab("appointments");
     switchHomeSubtab("feedings");
+    switchFoodSubview("milk");
   };
   document
     .getElementById("btn-hero-hearts-jump")

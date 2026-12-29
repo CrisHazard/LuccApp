@@ -4,6 +4,18 @@ Todos los cambios relevantes de **LuccApp** se documentan en este archivo en ord
 
 ---
 
+## [v1.15.0] — 2026-12-29
+### Añadido
+- **Consultor IA de Papillas (MINSAL Chile / OMS), Recetario Offline y Control de Congelador:**
+  - Evolución de la sub-pestaña *Tomas* a **`🍽️ Comida`** con selector interno **`🍼 Leche y Gotas`** | **`🥣 Papillas IA`**.
+  - **Endpoint autenticado `POST /papillas` en `cloudflare-worker/worker.js`:** verifica el Firebase ID Token (RS256 contra JWKS públicos de Google) y consulta a **Gemini** (`gemini-flash-lite-latest` con fallback automático) devolviendo 3 recetas estructuradas con reglas estrictas pediátricas (< 12 meses: sin miel, sal ni azúcar; aceite crudo al servir) y guía real de **Batch Cooking / congelación** en porciones pequeñas.
+  - **Mi Recetario y Congelador (100% Offline-First en Firestore `recipes`):** guarda recetas sugeridas por la IA o recetas propias del pediatra, controla porciones congeladas (`❄️ Cociné lote`, `-1 servida`, fecha y alerta a los ≥25 días) y registra la reacción de Lucca (`😍 Le encantó`, `😐 Normal`, `🙅 No gustó`).
+  - **Checklist de Alimentos Probados (`meta/solidsProfile`):** registro sincronizado de los alimentos ya tolerados por Lucca que se envía automáticamente como contexto al consultor IA.
+  - Recetas y alimentos probados incluidos automáticamente en el respaldo JSON.
+- Caché offline PWA actualizada a `luccapp-v1.15.0`.
+
+---
+
 ## [v1.14.1] — 2026-12-29
 ### Corregido
 - **Visibilidad de avisos flotantes (*toasts*) en iOS Safari / PWA:** se añadió margen superior seguro (`.toast-stack` con `top: max(3.6rem, calc(var(--safe-top) + 1.15rem))`) para que las notificaciones flotantes (como *"✓ Todos tus cambios offline se sincronizaron con la nube"*) aparezcan 100% nítidas por debajo de la barra de estado y el difuminado superior de iPhone.

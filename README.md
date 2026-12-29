@@ -15,6 +15,9 @@
 - **Check Diario de Tomas, Gotitas y Notificaciones Push Reales (`v1.8.0` – `v1.12.0`):**
   - Registro diario sincronizado con **Leche Materna como protagonista** (**extraída en `ml`**, estándar `120 ml`, y **pecho directo** en 1 toque), **refuerzos diarios de fórmula** (`2×120 ml`) y checklist de gotitas (**Acevit ACD, Zinc y Hierro**) asignables a cualquier toma.
   - Reloj inteligente de intervalo configurable (p. ej. cada 3 horas), resumen de últimos 7 días (materna + refuerzos + gotitas), contador de pendientes en el ícono de la app (**App Badge API**) y notificaciones **Web Push reales** (FCM + Cloudflare Workers Cron) respetando horario silencioso nocturno (`00:00–08:00`) y cierre diario (`21:00`).
+- **Consultor IA de Papillas, Batch Cooking y Congelador (`v1.15.0`):**
+  - Integrado dentro de **`🍽️ Comida`** (`🍼 Leche y Gotas` | `🥣 Papillas IA`), conectado al Cloudflare Worker (`POST /papillas`) con verificación RS256 de Firebase ID Token y **Gemini** guiado por pautas **MINSAL Chile / OMS** (sin ingredientes prohibidos < 12 meses, enfoque en cocinar en lote y congelar porciones).
+  - **Recetario Offline y Control de Congelador:** guarda recetas sugeridas o propias en Firestore, descuenta porciones servidas (`-1 servida`), alerta antigüedad en freezer (≥25 días), registra reacción del bebé (`😍 / 😐 / 🙅`) y lleva lista de **alimentos ya probados**.
 - **Control Diario de Pañales (`v1.13.0`):**
   - Sub-pestaña dedicada **`🧷 Pañales`** en *Inicio* con registro en 1 toque (**Solo pipí** y **Pipí + Popó**), registro opcional con hora/nota, indicador de **último popó** y resumen interactivo de los últimos 7 días (almacenado en el mismo documento diario sin lecturas adicionales de Firestore).
 - **Perfil del Bebé, Prematuridad y Ficha de Emergencia:**
@@ -116,7 +119,7 @@ luccapp/
    firebase deploy
    ```
 
-### 3. Notificaciones Push programadas (Opcional — Cloudflare Workers)
+### 3. Notificaciones Push y Consultor IA de Papillas (Opcional — Cloudflare Workers)
 1. Crea una clave privada de cuenta de servicio en Firebase (*Configuración del proyecto → Cuentas de servicio*).
 2. Despliega `cloudflare-worker/worker.js` en Cloudflare Workers (plan gratis) con el Cron Trigger `*/15 * * * *`.
-3. Agrega los secretos de entorno `FIREBASE_SERVICE_ACCOUNT_JSON`, `FAMILY_ID` y `TEST_SECRET` en la configuración del Worker.
+3. Agrega los secretos de entorno `FIREBASE_SERVICE_ACCOUNT_JSON`, `FAMILY_ID`, `TEST_SECRET` y `GEMINI_API_KEY` (clave gratuita de Google AI Studio) en la configuración del Worker.

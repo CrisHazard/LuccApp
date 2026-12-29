@@ -442,6 +442,334 @@ async function runReminderCheck(env, { dryRun = false } = {}) {
   };
 }
 
+/* ============================================================================
+   CONSULTOR IA DE PAPILLAS (GEMINI + MINSAL CHILE / OMS + BATCH COOKING)
+   ============================================================================ */
+
+const GEMINI_MODELS = [
+  "gemini-flash-lite-latest",
+  "gemini-2.5-flash-lite",
+  "gemini-flash-latest",
+];
+
+const PAPILLAS_SCHEMA = {
+  type: "OBJECT",
+  properties: {
+    summary: { type: "STRING" },
+    pediatricNote: { type: "STRING" },
+    recipes: {
+      type: "ARRAY",
+      items: {
+        type: "OBJECT",
+        properties: {
+          title: { type: "STRING" },
+          stageTag: { type: "STRING" },
+          mealType: {
+            type: "STRING",
+            enum: ["papilla_salada", "postre_fruta", "cena_suave"],
+          },
+          portions: { type: "NUMBER" },
+          portionSize: { type: "STRING" },
+          prepMinutes: { type: "NUMBER" },
+          ingredients: { type: "ARRAY", items: { type: "STRING" } },
+          steps: { type: "ARRAY", items: { type: "STRING" } },
+          textureNote: { type: "STRING" },
+          freezable: { type: "BOOLEAN" },
+          freezerDays: { type: "NUMBER" },
+          fridgeDays: { type: "NUMBER" },
+          freezeGuide: { type: "STRING" },
+          nutrientsFocus: { type: "ARRAY", items: { type: "STRING" } },
+          allergens: { type: "ARRAY", items: { type: "STRING" } },
+        },
+        required: [
+          "title",
+          "stageTag",
+          "mealType",
+          "portions",
+          "portionSize",
+          "prepMinutes",
+          "ingredients",
+          "steps",
+          "textureNote",
+          "freezable",
+          "freezerDays",
+          "fridgeDays",
+          "freezeGuide",
+          "nutrientsFocus",
+        ],
+      },
+    },
+  },
+  required: ["summary", "pediatricNote", "recipes"],
+};
+
+const PAPILLAS_SYSTEM_INSTRUCTION = `Eres la consultora de alimentación complementaria de LuccApp, especialista en nutrición infantil basada en la "Guía de Alimentación del Niño(a) Menor de 2 Años" del MINSAL (Chile) y guías de la OMS / AAP.
+
+REGLAS CLÍNICAS Y DE SEGURIDAD ESTRICTAS (OBLIGATORIAS):
+1. Responde SIEMPRE en español natural de Chile (usa nombres locales: zapallo camote, zapallo italiano, zanahoria, papa, posta rosada, pechuga de pollo/pavo, avena, quinoa, palta, pera, manzana, aceite de canola u oliva crudo).
+2. PROHIBIDO ABSOLUTAMENTE en bebés menores de 12 meses:
+   - NUNCA miel (riesgo de botulismo infantil).
+   - NUNCA sal ni azúcar añadida, ni caldos concentrados en cubos.
+   - NUNCA leche de vaca entera como bebida, ni quesos salados o embutidos.
+   - NUNCA frutos secos enteros, uvas enteras u otros riesgos de atragantamiento.
+   - Precaución con exceso de acelga, espinaca o betarraga en bebés de 6 meses (nitratos).
+   - Respeta estrictamente cualquier alergia informada del bebé.
+3. ESTRUCTURA NUTRICIONAL REAL MINSAL (6+ meses):
+   - Para papilla salada: Verdura base + cereal o tubérculo (arroz, fideos finos, avena, quinoa o papa) + proteína rica en hierro (pollo, pavo, vacuno molido magro; o legumbres pasadas por cedazo según edad) + 1 cucharadita (2.5–3 ml) de aceite vegetal crudo (canola u oliva) AGREGADO SIEMPRE AL MOMENTO DE SERVIR (NUNCA antes de congelar).
+   - Para postre de fruta: fruta cocida o cruda molida suave sin azúcar añadida.
+4. ENFOQUE BATCH COOKING / CONGELACIÓN (cocinar un lote el lunes y congelar en porciones pequeñas):
+   - Calcula los ingredientes para la cantidad de porciones pedidas (ej. 6 porciones de ~60–80 g al inicio de los 6 meses, o ~100–150 g en meses posteriores).
+   - Indica con honestidad si "freezable" es true o false: las papillas con zapallo camote + zanahoria + arroz/avena + pollo/vacuno congelan excelente; evita papa sola en gran proporción porque queda arenosa al descongelar (si usas papa, mézclala con zapallo/caldo); palta o plátano crudo NO congelan bien como papilla lista.
+   - En "freezeGuide" explica exactamente cómo enfriar rápido, porcionar (cubetera de silicona o frasquitos con fecha), duración segura (2 días refri / hasta 30 días freezer), descongelar en refrigerador o baño maría y añadir el aceite crudo recién al servir.
+5. Devuelve exactamente 3 recetas variadas, realistas, económicas y fáciles de preparar en casa.
+6. En "pediatricNote" incluye un recordatorio breve y amable de validar el inicio de sólidos (evaluando edad corregida si es prematuro y señales de preparación) y nuevos alérgenos con su pediatra.`;
+
+function buildCorsHeaders(request, env) {
+  const origin = request.headers.get("Origin") || "";
+  const allowed = [
+    "https://luccapp-c67d1.web.app",
+    "https://luccapp-c67d1.firebaseapp.com",
+    env.ALLOWED_ORIGIN || "",
+  ].filter(Boolean);
+  const isLocal =
+    /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin);
+  const allowOrigin =
+    allowed.includes(origin) || isLocal ? origin : allowed[0] || "*";
+
+  return {
+    "Access-Control-Allow-Origin": allowOrigin,
+    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+    "Access-Control-Allow-Headers": "Content-Type, Authorization",
+    "Access-Control-Max-Age": "86400",
+    Vary: "Origin",
+  };
+}
+
+function base64UrlDecodeToBytes(str) {
+  const norm = str.replace(/-/g, "+").replace(/_/g, "/");
+  const pad = norm.length % 4 === 0 ? "" : "=".repeat(4 - (norm.length % 4));
+  const binary = atob(norm + pad);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return bytes;
+}
+
+async function verifyFirebaseIdToken(idToken, expectedProjectId) {
+  const parts = String(idToken || "").split(".");
+  if (parts.length !== 3) throw new Error("Token inválido.");
+
+  const header = JSON.parse(new TextDecoder().decode(base64UrlDecodeToBytes(parts[0])));
+  const payload = JSON.parse(new TextDecoder().decode(base64UrlDecodeToBytes(parts[1])));
+  const now = Math.floor(Date.now() / 1000);
+
+  if (header.alg !== "RS256" || !header.kid) {
+    throw new Error("Algoritmo de token no soportado.");
+  }
+  if (payload.aud !== expectedProjectId) {
+    throw new Error("Proyecto Firebase no coincide.");
+  }
+  if (payload.iss !== `https://securetoken.google.com/${expectedProjectId}`) {
+    throw new Error("Emisor de token inválido.");
+  }
+  if (!payload.exp || payload.exp <= now) {
+    throw new Error("Sesión expirada. Recarga la app.");
+  }
+
+  const jwksRes = await fetch(
+    "https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com",
+    { cf: { cacheTtl: 3600, cacheEverything: true } }
+  );
+  if (!jwksRes.ok) throw new Error("No se pudieron verificar claves públicas de Google.");
+  const jwks = await jwksRes.json();
+  const jwk = (jwks.keys || []).find((k) => k.kid === header.kid);
+  if (!jwk) throw new Error("Clave pública de firma no encontrada.");
+
+  const key = await crypto.subtle.importKey(
+    "jwk",
+    jwk,
+    { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" },
+    false,
+    ["verify"]
+  );
+
+  const signingInput = new TextEncoder().encode(`${parts[0]}.${parts[1]}`);
+  const signature = base64UrlDecodeToBytes(parts[2]);
+  const valid = await crypto.subtle.verify(
+    "RSASSA-PKCS1-v1_5",
+    key,
+    signature,
+    signingInput
+  );
+  if (!valid) throw new Error("Firma de token inválida.");
+  return payload;
+}
+
+async function callGeminiPapillas(apiKey, userPrompt) {
+  let lastError = null;
+  for (const model of GEMINI_MODELS) {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+      model
+    )}:generateContent`;
+
+    try {
+      const res = await fetch(url, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-goog-api-key": apiKey,
+        },
+        body: JSON.stringify({
+          systemInstruction: {
+            parts: [{ text: PAPILLAS_SYSTEM_INSTRUCTION }],
+          },
+          contents: [{ role: "user", parts: [{ text: userPrompt }] }],
+          generationConfig: {
+            temperature: 0.6,
+            responseMimeType: "application/json",
+            responseSchema: PAPILLAS_SCHEMA,
+          },
+        }),
+        signal: AbortSignal.timeout(22000),
+      });
+
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        lastError = new Error(data?.error?.message || `Gemini HTTP ${res.status}`);
+        if (res.status === 404 || res.status === 429 || res.status >= 500) {
+          continue;
+        }
+        throw lastError;
+      }
+
+      const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+      if (!text) {
+        lastError = new Error("Gemini devolvió respuesta vacía.");
+        continue;
+      }
+
+      const cleaned = text
+        .replace(/^```json\s*/i, "")
+        .replace(/```\s*$/i, "")
+        .trim();
+      const parsed = JSON.parse(cleaned);
+      return { model, result: parsed };
+    } catch (err) {
+      lastError = err;
+    }
+  }
+  throw lastError || new Error("No se pudo consultar a Gemini en este momento.");
+}
+
+async function handlePapillasRequest(request, env, corsHeaders) {
+  if (!env.GEMINI_API_KEY) {
+    return Response.json(
+      {
+        ok: false,
+        error:
+          "Falta configurar el secret GEMINI_API_KEY en tu Cloudflare Worker.",
+      },
+      { status: 503, headers: corsHeaders }
+    );
+  }
+
+  const serviceAccount = JSON.parse(env.FIREBASE_SERVICE_ACCOUNT_JSON || "{}");
+  const projectId = serviceAccount.project_id || env.FIREBASE_PROJECT_ID || "";
+  if (!projectId) {
+    return Response.json(
+      { ok: false, error: "Proyecto Firebase no configurado en el Worker." },
+      { status: 500, headers: corsHeaders }
+    );
+  }
+
+  const authHeader = request.headers.get("Authorization") || "";
+  const idToken = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
+  if (!idToken) {
+    return Response.json(
+      { ok: false, error: "Inicia sesión con Google para usar el consultor IA." },
+      { status: 401, headers: corsHeaders }
+    );
+  }
+
+  let claims;
+  try {
+    claims = await verifyFirebaseIdToken(idToken, projectId);
+  } catch (err) {
+    return Response.json(
+      { ok: false, error: `Autenticación inválida: ${err.message}` },
+      { status: 401, headers: corsHeaders }
+    );
+  }
+
+  if (env.ALLOWED_EMAILS) {
+    const allowedSet = new Set(
+      env.ALLOWED_EMAILS.split(",")
+        .map((e) => e.trim().toLowerCase())
+        .filter(Boolean)
+    );
+    if (allowedSet.size > 0 && !allowedSet.has((claims.email || "").toLowerCase())) {
+      return Response.json(
+        { ok: false, error: "Cuenta no autorizada para consultar la IA." },
+        { status: 403, headers: corsHeaders }
+      );
+    }
+  }
+
+  const body = await request.json().catch(() => ({}));
+  const babyName = String(body.babyName || "Lucca").slice(0, 40);
+  const chronoAge = String(body.chronologicalAge || "6 meses").slice(0, 60);
+  const correctedAge = String(body.correctedAge || "").slice(0, 60);
+  const allergies = String(body.allergies || "Ninguna conocida").slice(0, 120);
+  const testedFoods = Array.isArray(body.testedFoods)
+    ? body.testedFoods.map((f) => String(f).trim()).filter(Boolean).slice(0, 40)
+    : [];
+  const mode = String(body.mode || "weekly_batch").slice(0, 40);
+  const ingredientsHint = String(body.ingredientsHint || "").trim().slice(0, 260);
+  const batchPortions = Math.max(2, Math.min(14, Number(body.batchPortions) || 6));
+
+  const modeDescriptions = {
+    weekly_batch:
+      "3 papillas nutritivas y variadas ideales para cocinar el lunes en lote y congelar en porciones pequeñas para la semana.",
+    pantry:
+      "3 papillas prácticas priorizando los ingredientes disponibles indicados por los padres (aptas para congelar si es posible).",
+    fruits:
+      "3 postres de fruta suave y nutritiva sin azúcar añadida (indicando claramente cuáles conviene preparar frescas y cuáles congelan bien cocidas).",
+    iron_rich:
+      "3 papillas especialmente ricas en hierro (combinando proteína con vitamina C para mejorar absorción), ideales para cocinar en lote y congelar.",
+  };
+
+  const promptLines = [
+    `Bebé: ${babyName}.`,
+    `Edad cronológica: ${chronoAge}.`,
+    correctedAge ? `Edad corregida (prematuro): ${correctedAge}.` : "",
+    `Alergias registradas: ${allergies}.`,
+    testedFoods.length > 0
+      ? `Alimentos que ya ha probado: ${testedFoods.join(", ")}.`
+      : "Aún comenzando la introducción de sus primeros alimentos.",
+    `Objetivo: ${modeDescriptions[mode] || modeDescriptions.weekly_batch}`,
+    `Tamaño del lote deseado por receta: ${batchPortions} porciones.`,
+    ingredientsHint
+      ? `Preferencias / ingredientes disponibles en casa: ${ingredientsHint}.`
+      : "",
+    "Devuelve el JSON exacto siguiendo el esquema.",
+  ].filter(Boolean);
+
+  const { model, result } = await callGeminiPapillas(
+    env.GEMINI_API_KEY,
+    promptLines.join("\n")
+  );
+
+  return Response.json(
+    {
+      ok: true,
+      model,
+      summary: String(result.summary || "").trim(),
+      pediatricNote: String(result.pediatricNote || "").trim(),
+      recipes: Array.isArray(result.recipes) ? result.recipes.slice(0, 4) : [],
+    },
+    { status: 200, headers: corsHeaders }
+  );
+}
+
 export default {
   async scheduled(_event, env, ctx) {
     ctx.waitUntil(
@@ -453,10 +781,31 @@ export default {
 
   async fetch(request, env) {
     const url = new URL(request.url);
+    const corsHeaders = buildCorsHeaders(request, env);
+
+    if (request.method === "OPTIONS") {
+      return new Response(null, { status: 204, headers: corsHeaders });
+    }
+
+    // Endpoint autenticado para Consultor IA de Papillas (Gemini)
+    if (url.pathname === "/papillas" && request.method === "POST") {
+      try {
+        return await handlePapillasRequest(request, env, corsHeaders);
+      } catch (err) {
+        return Response.json(
+          { ok: false, error: err.message || "Error consultando IA." },
+          { status: 500, headers: corsHeaders }
+        );
+      }
+    }
+
     const secret = url.searchParams.get("secret");
 
     if (!env.TEST_SECRET || secret !== env.TEST_SECRET) {
-      return new Response("LuccApp Push Worker activo.", { status: 200 });
+      return new Response("LuccApp Worker activo (Push + Papillas IA).", {
+        status: 200,
+        headers: corsHeaders,
+      });
     }
 
     try {
@@ -478,17 +827,26 @@ export default {
           tag: "luccapp-worker-test",
           badgeCount: 1,
         });
-        return Response.json({ ok: true, tokensFound: tokens.length, sent });
+        return Response.json(
+          { ok: true, tokensFound: tokens.length, sent },
+          { headers: corsHeaders }
+        );
       }
 
       if (url.pathname === "/check") {
         const result = await runReminderCheck(env, { dryRun: true });
-        return Response.json({ ok: true, result });
+        return Response.json({ ok: true, result }, { headers: corsHeaders });
       }
 
-      return Response.json({ ok: true, endpoints: ["/test", "/check"] });
+      return Response.json(
+        { ok: true, endpoints: ["/test", "/check", "POST /papillas"] },
+        { headers: corsHeaders }
+      );
     } catch (err) {
-      return Response.json({ ok: false, error: err.message }, { status: 500 });
+      return Response.json(
+        { ok: false, error: err.message },
+        { status: 500, headers: corsHeaders }
+      );
     }
   },
 };

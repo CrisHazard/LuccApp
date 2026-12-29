@@ -89,7 +89,7 @@
     <script defer src="https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js"></script>
     <script defer src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.4/dist/jspdf.plugin.autotable.min.js"></script>
 
-    <link rel="stylesheet" href="./styles.css?v=1.14.1" />
+    <link rel="stylesheet" href="./styles.css?v=1.15.0" />
   </head>
 
   <body class="is-home bg-ivory text-ink antialiased selection:bg-skyPastel/40">
@@ -586,15 +586,15 @@
              PESTAÑA 1: CITAS MÉDICAS + TOMAS DIARIAS + PAÑALES + SALUD
              ================================================================ -->
         <section id="tab-appointments" class="tab-panel space-y-5">
-          <!-- Selector rápido superior: Tomas | Pañales | Citas | Salud -->
+          <!-- Selector rápido superior: Comida | Pañales | Citas | Salud -->
           <div class="home-subtab-bar grid grid-cols-4 gap-0.5 sm:gap-1">
             <button
               type="button"
               data-home-subtab="feedings"
               class="home-subtab-btn relative py-2 sm:py-2.5 px-1 sm:px-2 text-[10.5px] sm:text-xs font-extrabold transition flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1"
             >
-              <span class="text-sm sm:text-xs leading-none">🍼</span>
-              <span>Tomas</span>
+              <span class="text-sm sm:text-xs leading-none">🍽️</span>
+              <span>Comida</span>
               <span
                 id="feedings-pending-badge"
                 class="hidden absolute top-1 right-1 sm:static text-[9px] sm:text-[10px] font-extrabold px-1.5 py-0.25 sm:py-0.5 rounded-full bg-peach/55 text-[#7C2D12]"
@@ -635,8 +635,32 @@
             </button>
           </div>
 
-          <!-- Sub-vista 0: Check Diario de Tomas y Gotitas -->
+          <!-- Sub-vista 0: Alimentación (Leche y Gotas | Papillas IA y Recetario) -->
           <div id="subtab-feedings-view" class="hidden space-y-4">
+            <!-- Conmutador interno: Leche y Gotas | Papillas IA -->
+            <div class="home-subtab-bar grid grid-cols-2 gap-1">
+              <button
+                type="button"
+                data-food-subview="milk"
+                class="home-subtab-btn active py-2 px-3 text-xs font-extrabold transition"
+              >
+                🍼 Leche y Gotas
+              </button>
+              <button
+                type="button"
+                data-food-subview="solids"
+                class="home-subtab-btn py-2 px-3 text-xs font-extrabold transition inline-flex items-center justify-center gap-1.5"
+              >
+                <span>🥣 Papillas IA</span>
+                <span
+                  id="solids-freezer-badge"
+                  class="hidden text-[10px] font-extrabold px-1.5 py-0.5 rounded-full bg-skySoft text-inkDark border border-skyPastel/60"
+                ></span>
+              </button>
+            </div>
+
+            <!-- Sub-vista 0A: Leche y Gotas -->
+            <div id="food-subview-milk" class="space-y-4">
             <div class="flex items-center justify-between gap-2">
               <div>
                 <h2 class="font-display text-xl font-extrabold text-ink">
@@ -706,6 +730,200 @@
 
             <!-- Tarjeta 4: Resumen de últimos 7 días -->
             <div id="feeding-weekly-card" class="pastel-card p-4 space-y-3"></div>
+            </div>
+
+            <!-- Sub-vista 0B: Consultor IA de Papillas, Congelador y Recetario -->
+            <div id="food-subview-solids" class="hidden space-y-4">
+              <div class="flex items-center justify-between gap-2">
+                <div>
+                  <h2 class="font-display text-xl font-extrabold text-ink">
+                    Papillas y Recetario
+                  </h2>
+                  <p class="text-xs text-muted">
+                    Consultor IA (MINSAL / OMS) + lotes para congelar
+                  </p>
+                </div>
+                <button
+                  id="btn-new-recipe"
+                  type="button"
+                  class="btn-lavender btn-pill px-3.5 py-2 text-xs inline-flex items-center gap-1 shrink-0"
+                >
+                  <span>+ Propia</span>
+                </button>
+              </div>
+
+              <!-- Contexto de edad de Lucca y aviso pediátrico -->
+              <div id="solids-context-banner"></div>
+
+              <!-- Consultor IA con Gemini (Batch Cooking / Congelación) -->
+              <div class="pastel-card-lavender p-4 space-y-3.5">
+                <div class="flex items-start justify-between gap-2">
+                  <div>
+                    <h3 class="font-display text-base font-extrabold text-ink">
+                      ✨ Consultor IA de Papillas
+                    </h3>
+                    <p class="text-[11px] text-muted mt-0.5">
+                      Sugerencias reales para cocinar en lote y congelar porciones
+                    </p>
+                  </div>
+                  <span class="text-[10px] font-extrabold px-2.5 py-1 rounded-full bg-white/85 text-[#4C1D95] border border-lavender/50 shrink-0">
+                    Gemini IA
+                  </span>
+                </div>
+
+                <!-- Modos rápidos -->
+                <div
+                  id="solids-ai-modes"
+                  class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5"
+                >
+                  <button
+                    type="button"
+                    class="filter-chip active"
+                    data-ai-mode="weekly_batch"
+                  >
+                    ❄️ Lote semana
+                  </button>
+                  <button
+                    type="button"
+                    class="filter-chip"
+                    data-ai-mode="pantry"
+                  >
+                    🥕 Lo que tengo
+                  </button>
+                  <button
+                    type="button"
+                    class="filter-chip"
+                    data-ai-mode="iron_rich"
+                  >
+                    🥩 Ricas en hierro
+                  </button>
+                  <button
+                    type="button"
+                    class="filter-chip"
+                    data-ai-mode="fruits"
+                  >
+                    🍎 Postres fruta
+                  </button>
+                </div>
+
+                <!-- Ingredientes o preferencia opcional -->
+                <div class="space-y-2">
+                  <input
+                    id="solids-ai-ingredients"
+                    type="text"
+                    maxlength="200"
+                    placeholder="Opcional: ej. tengo zapallo, zanahoria, pollo y avena…"
+                    class="pastel-input text-xs py-2.5"
+                  />
+                  <div class="flex items-center justify-between gap-2 flex-wrap">
+                    <div class="flex items-center gap-1.5 text-[11px] text-muted font-bold">
+                      <span>Porciones por lote:</span>
+                      <select
+                        id="solids-ai-portions"
+                        class="pastel-input py-1 px-2.5 text-xs w-auto"
+                      >
+                        <option value="4">4 porc.</option>
+                        <option value="6" selected>6 porc.</option>
+                        <option value="8">8 porc.</option>
+                        <option value="10">10 porc.</option>
+                      </select>
+                    </div>
+                    <button
+                      id="btn-ask-solids-ai"
+                      type="button"
+                      class="btn-primary btn-pill px-4 py-2.5 text-xs inline-flex items-center gap-1.5"
+                    >
+                      <span>✨ Sugerir 3 papillas</span>
+                    </button>
+                  </div>
+                </div>
+
+                <!-- Estado de carga IA -->
+                <div
+                  id="solids-ai-loading"
+                  class="hidden rounded-2xl bg-white/80 p-3.5 text-center text-xs text-ink font-semibold animate-pulse"
+                >
+                  ✨ Consultando ideas seguras (MINSAL / OMS) para Lucca…
+                </div>
+
+                <!-- Resultados sugeridos por Gemini -->
+                <div id="solids-ai-results" class="hidden space-y-3"></div>
+              </div>
+
+              <!-- Alimentos ya probados por Lucca (contexto automático para la IA) -->
+              <div class="pastel-card p-4">
+                <details class="growth-date-details">
+                  <summary>
+                    <span id="solids-tested-summary-label">🥑 Alimentos probados por Lucca (0)</span>
+                    <span class="details-chevron" aria-hidden="true">▾</span>
+                  </summary>
+                  <div class="pt-3 space-y-3">
+                    <p class="text-[11px] text-muted leading-relaxed">
+                      Marca los alimentos que Lucca ya probó sin reacción (la IA los usará para sugerir nuevas combinaciones).
+                    </p>
+                    <div id="solids-tested-chips" class="flex flex-wrap gap-1.5"></div>
+                    <form id="form-add-tested-food" class="flex gap-2">
+                      <input
+                        id="solids-custom-food-input"
+                        type="text"
+                        maxlength="40"
+                        placeholder="Agregar otro alimento (ej. betarraga, pavo…)"
+                        class="pastel-input py-2 text-xs"
+                      />
+                      <button
+                        type="submit"
+                        class="btn-secondary btn-pill px-3.5 py-2 text-xs shrink-0"
+                      >
+                        + Añadir
+                      </button>
+                    </form>
+                  </div>
+                </details>
+              </div>
+
+              <!-- Mi Recetario y Control de Congelador (100% Offline) -->
+              <div class="space-y-3">
+                <div class="flex items-center justify-between gap-2">
+                  <h3 class="text-xs font-bold uppercase tracking-wider text-muted">
+                    Mi Recetario y Congelador
+                  </h3>
+                  <span
+                    id="solids-recipes-count"
+                    class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-lavenderSoft text-[#5B21B6]"
+                    >0</span
+                  >
+                </div>
+
+                <div
+                  id="solids-recipe-filters"
+                  class="flex items-center gap-2 overflow-x-auto no-scrollbar"
+                >
+                  <button
+                    type="button"
+                    class="filter-chip active"
+                    data-recipe-filter="all"
+                  >
+                    Todas
+                  </button>
+                  <button
+                    type="button"
+                    class="filter-chip"
+                    data-recipe-filter="frozen"
+                  >
+                    ❄️ En congelador
+                  </button>
+                  <button
+                    type="button"
+                    class="filter-chip"
+                    data-recipe-filter="loved"
+                  >
+                    😍 Favoritas
+                  </button>
+                </div>
+
+                <div id="solids-recipes-list" class="space-y-3"></div>
+              </div>
+            </div>
           </div>
 
           <!-- Sub-vista 1: Control Diario de Pañales (Solo pipí / Pipí + Popó) -->
@@ -3521,6 +3739,160 @@
     </div>
 
     <!-- ======================================================================
+         MODAL 5F: CREAR / EDITAR RECETA DE PAPILLA (RECETARIO Y CONGELADOR)
+         ====================================================================== -->
+    <div
+      id="modal-recipe"
+      class="hidden fixed inset-0 z-50 modal-backdrop flex items-end sm:items-center justify-center p-0 sm:p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="modal-recipe-title"
+    >
+      <div
+        class="modal-sheet w-full sm:max-w-lg bg-white rounded-t-3xl sm:rounded-3xl border border-pearl p-6 shadow-xl"
+      >
+        <div class="flex items-center justify-between mb-4">
+          <h3
+            id="modal-recipe-title"
+            class="font-display text-lg font-extrabold text-ink"
+          >
+            Guardar Receta de Papilla
+          </h3>
+          <button
+            type="button"
+            data-close-modal="modal-recipe"
+            class="p-2 rounded-xl hover:bg-slate-100 text-muted"
+            aria-label="Cerrar"
+          >
+            ✕
+          </button>
+        </div>
+
+        <form id="form-recipe" class="space-y-3.5">
+          <input type="hidden" id="recipe-id" />
+
+          <div>
+            <label for="recipe-title" class="block text-xs font-bold text-ink mb-1"
+              >Nombre de la papilla *</label
+            >
+            <input
+              id="recipe-title"
+              type="text"
+              required
+              maxlength="90"
+              placeholder="Ej. Papilla de zapallo camote, pollo y arroz"
+              class="pastel-input"
+            />
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label for="recipe-meal-type" class="block text-xs font-bold text-ink mb-1"
+                >Tipo</label
+              >
+              <select id="recipe-meal-type" class="pastel-input py-2 text-xs">
+                <option value="papilla_salada">🥣 Papilla salada</option>
+                <option value="postre_fruta">🍎 Postre de fruta</option>
+                <option value="cena_suave">🌙 Cena suave</option>
+              </select>
+            </div>
+            <div>
+              <label for="recipe-portions" class="block text-xs font-bold text-ink mb-1"
+                >Porciones por lote</label
+              >
+              <input
+                id="recipe-portions"
+                type="number"
+                min="1"
+                max="20"
+                value="6"
+                class="pastel-input py-2 text-xs"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label for="recipe-ingredients" class="block text-xs font-bold text-ink mb-1"
+              >Ingredientes (uno por línea) *</label
+            >
+            <textarea
+              id="recipe-ingredients"
+              rows="3"
+              required
+              placeholder="150 g zapallo camote&#10;80 g pechuga de pollo&#10;3 cdas arroz blanco&#10;1 cdta aceite de canola crudo al servir"
+              class="pastel-input text-xs"
+            ></textarea>
+          </div>
+
+          <div>
+            <label for="recipe-steps" class="block text-xs font-bold text-ink mb-1"
+              >Preparación (un paso por línea)</label
+            >
+            <textarea
+              id="recipe-steps"
+              rows="3"
+              placeholder="Cocer verduras, arroz y pollo al vapor o en poca agua sin sal.&#10;Moler hasta puré liso y dejar enfriar.&#10;Porcionar y congelar; añadir aceite crudo al servir."
+              class="pastel-input text-xs"
+            ></textarea>
+          </div>
+
+          <div>
+            <label for="recipe-freeze-guide" class="block text-xs font-bold text-ink mb-1"
+              >Nota de congelación / textura</label
+            >
+            <input
+              id="recipe-freeze-guide"
+              type="text"
+              maxlength="220"
+              placeholder="Apta para congelar hasta 30 días en cubetera o frascos."
+              class="pastel-input text-xs"
+            />
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label for="recipe-frozen-count" class="block text-xs font-bold text-ink mb-1"
+                >Porciones congeladas hoy</label
+              >
+              <input
+                id="recipe-frozen-count"
+                type="number"
+                min="0"
+                max="30"
+                value="0"
+                class="pastel-input py-2 text-xs"
+              />
+            </div>
+            <div>
+              <label for="recipe-reaction" class="block text-xs font-bold text-ink mb-1"
+                >Reacción de Lucca</label
+              >
+              <select id="recipe-reaction" class="pastel-input py-2 text-xs">
+                <option value="none">Aún sin probar</option>
+                <option value="loved">😍 Le encantó</option>
+                <option value="ok">😐 Normal</option>
+                <option value="disliked">🙅 No le gustó</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="flex gap-2.5 pt-2">
+            <button
+              type="button"
+              data-close-modal="modal-recipe"
+              class="btn-secondary flex-1 py-3 text-sm"
+            >
+              Cancelar
+            </button>
+            <button type="submit" class="btn-primary flex-1 py-3 text-sm">
+              Guardar receta
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- ======================================================================
          MODAL 6: CONFIRMACIÓN DE ELIMINACIÓN
          ====================================================================== -->
     <div
@@ -3566,6 +3938,6 @@
     </div>
 
     <!-- Script principal modular ES6+ -->
-    <script type="module" src="./app.js?v=1.14.1"></script>
+    <script type="module" src="./app.js?v=1.15.0"></script>
   </body>
 </html>
