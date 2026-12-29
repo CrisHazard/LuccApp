@@ -1,17 +1,18 @@
 /**
- * LuccApp - Service Worker (PWA)
- * Caché básico del App Shell y librerías estáticas para carga instantánea y soporte offline.
+ * LuccApp - Service Worker Offline-First (PWA)
+ * Caché resiliente con timeout ante señal rural débil ("Lie-Fi"),
+ * pre-caché de SDKs/CDNs clave y soporte nativo Web Push + App Badge.
  */
 
-const CACHE_VERSION = "luccapp-v1.13.0";
+const CACHE_VERSION = "luccapp-v1.14.0";
 const APP_SHELL_CACHE = `${CACHE_VERSION}-shell`;
 const RUNTIME_CACHE = `${CACHE_VERSION}-runtime`;
 
 const APP_SHELL_ASSETS = [
   "./",
   "./index.html",
-  "./styles.css?v=1.13.0",
-  "./app.js?v=1.13.0",
+  "./styles.css?v=1.14.0",
+  "./app.js?v=1.14.0",
   "./firebase-config.js",
   "./manifest.json",
   "./icons/icon-192.png",
@@ -26,6 +27,17 @@ const APP_SHELL_ASSETS = [
   "./icons/section-memories.jpg?v=1.11.0",
 ];
 
+// Librerías críticas pre-cacheadas en segundo plano para abrir 100% offline
+const CDN_PRECACHE_ASSETS = [
+  "https://cdn.tailwindcss.com",
+  "https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js",
+  "https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js",
+  "https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.4/dist/jspdf.plugin.autotable.min.js",
+  "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js",
+  "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js",
+  "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js",
+];
+
 // Dominios que nunca deben interceptarse porque manejan auth / sincronización en tiempo real
 const BYPASS_HOSTNAMES = [
   "firestore.googleapis.com",
@@ -34,6 +46,7 @@ const BYPASS_HOSTNAMES = [
   "accounts.google.com",
   "apis.google.com",
   "firebaseinstallations.googleapis.com",
+  "fcmregistrations.googleapis.com",
 ];
 
 // Librerías CDN estáticas cacheables para uso offline
@@ -45,12 +58,40 @@ const CACHEABLE_CDN_HOSTS = [
   "www.gstatic.com",
 ];
 
+const NETWORK_TIMEOUT_MS = 2500;
+const CDN_TIMEOUT_MS = 5000;
+
+function fetchWithTimeout(request, timeoutMs, init = undefined) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const options = init
+    ? { ...init, signal: controller.signal }
+    : { signal: controller.signal };
+
+  return fetch(request, options).finally(() => clearTimeout(timer));
+}
+
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches
-      .open(APP_SHELL_CACHE)
-      .then((cache) => cache.addAll(APP_SHELL_ASSETS))
-      .then(() => self.skipWaiting())
+    (async () => {
+      const shellCache = await caches.open(APP_SHELL_CACHE);
+      await shellCache.addAll(APP_SHELL_ASSETS);
+
+      // Pre-cachear librerías CDN en best-effort (si una falla, no impide instalar el SW)
+      const runtimeCache = await caches.open(RUNTIME_CACHE);
+      await Promise.allSettled(
+        CDN_PRECACHE_ASSETS.map(async (url) => {
+          try {
+            const res = await fetchWithTimeout(url, CDN_TIMEOUT_MS);
+            if (res && (res.ok || res.type === "opaque")) {
+              await runtimeCache.put(url, res);
+            }
+          } catch (_) {}
+        })
+      );
+
+      await self.skipWaiting();
+    })()
   );
 });
 
@@ -69,6 +110,12 @@ self.addEventListener("activate", (event) => {
   );
 });
 
+async function matchShellCache(request) {
+  const exact = await caches.match(request);
+  if (exact) return exact;
+  return caches.match(request, { ignoreSearch: true });
+}
+
 self.addEventListener("fetch", (event) => {
   const { request } = event;
 
@@ -76,58 +123,101 @@ self.addEventListener("fetch", (event) => {
 
   const url = new URL(request.url);
 
-  // Dejar pasar peticiones internas de Firebase Auth / Firestore
+  // Dejar pasar peticiones internas de Firebase Auth / Firestore / FCM
   if (BYPASS_HOSTNAMES.some((host) => url.hostname.includes(host))) {
     return;
   }
 
-  // Navegación HTML: Network-first sin caché HTTP viejo, con respaldo offline
+  // 1. Navegación HTML: Network-First con timeout de 2.5s (vence señal rural débil "Lie-Fi")
   if (request.mode === "navigate") {
     event.respondWith(
-      fetch(request, { cache: "no-cache" })
-        .then((response) => {
+      (async () => {
+        try {
+          const response = await fetchWithTimeout(request, NETWORK_TIMEOUT_MS, {
+            cache: "no-cache",
+          });
           if (response && response.ok) {
             const copy = response.clone();
             caches.open(APP_SHELL_CACHE).then((cache) => cache.put("./index.html", copy));
+            return response;
           }
-          return response;
-        })
-        .catch(() => caches.match("./index.html"))
+        } catch (_) {}
+
+        const cached =
+          (await caches.match("./index.html")) ||
+          (await caches.match("./")) ||
+          (await matchShellCache(request));
+        return cached || fetch(request);
+      })()
     );
     return;
   }
 
-  // Assets locales del mismo origen: Network-First sin caché HTTP viejo, con respaldo offline
+  // 2. Assets locales del mismo origen
   if (url.origin === self.location.origin) {
+    // Imágenes e íconos versionados: Cache-First instantáneo
+    if (
+      url.pathname.includes("/icons/") ||
+      /\.(png|jpg|jpeg|webp|svg|ico)$/i.test(url.pathname)
+    ) {
+      event.respondWith(
+        (async () => {
+          const cached = await matchShellCache(request);
+          if (cached) return cached;
+          try {
+            const response = await fetchWithTimeout(request, CDN_TIMEOUT_MS);
+            if (response && response.ok) {
+              const copy = response.clone();
+              caches.open(APP_SHELL_CACHE).then((cache) => cache.put(request, copy));
+            }
+            return response;
+          } catch (_) {
+            return cached;
+          }
+        })()
+      );
+      return;
+    }
+
+    // Código de la app (CSS, JS, manifest, config): Network-First con timeout 2.5s + respaldo caché
     event.respondWith(
-      fetch(request, { cache: "no-cache" })
-        .then((response) => {
+      (async () => {
+        try {
+          const response = await fetchWithTimeout(request, NETWORK_TIMEOUT_MS, {
+            cache: "no-cache",
+          });
           if (response && response.ok) {
             const copy = response.clone();
             caches.open(APP_SHELL_CACHE).then((cache) => cache.put(request, copy));
+            return response;
           }
-          return response;
-        })
-        .catch(() => caches.match(request))
+        } catch (_) {}
+
+        const cached = await matchShellCache(request);
+        if (cached) return cached;
+        return fetch(request);
+      })()
     );
     return;
   }
 
-  // Librerías CDN y fuentes: Cache-First con actualización en caché de ejecución
+  // 3. Librerías CDN, SDKs Firebase y fuentes: Cache-First instantáneo con respaldo de red
   if (CACHEABLE_CDN_HOSTS.some((host) => url.hostname.includes(host))) {
     event.respondWith(
-      caches.match(request).then((cached) => {
+      (async () => {
+        const cached = await caches.match(request);
         if (cached) return cached;
-        return fetch(request)
-          .then((response) => {
-            if (response && (response.ok || response.type === "opaque")) {
-              const copy = response.clone();
-              caches.open(RUNTIME_CACHE).then((cache) => cache.put(request, copy));
-            }
-            return response;
-          })
-          .catch(() => cached);
-      })
+        try {
+          const response = await fetchWithTimeout(request, CDN_TIMEOUT_MS);
+          if (response && (response.ok || response.type === "opaque")) {
+            const copy = response.clone();
+            caches.open(RUNTIME_CACHE).then((cache) => cache.put(request, copy));
+          }
+          return response;
+        } catch (_) {
+          return cached || new Response("", { status: 504, statusText: "Offline" });
+        }
+      })()
     );
   }
 });
@@ -201,4 +291,3 @@ self.addEventListener("notificationclick", (event) => {
       })
   );
 });
-

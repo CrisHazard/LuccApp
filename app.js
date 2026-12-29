@@ -29,6 +29,7 @@ import {
   setDoc,
   updateDoc,
   deleteDoc,
+  arrayUnion,
   onSnapshot,
   query,
   orderBy,
@@ -99,6 +100,7 @@ const MEMORIES_PAGE_SIZE = 12;
 
 const DEMO_STORAGE_KEY = "luccapp_demo_data_v1";
 const THEME_STORAGE_KEY = "luccapp_theme";
+const LAST_AUTH_USER_KEY = "luccapp_last_auth_email";
 
 const DEFAULT_CHECKLIST_ITEMS = [
   "Llevar carné de control",
@@ -220,6 +222,9 @@ const state = {
   // Suscripciones Firestore
   unsubscribers: [],
   unsubMemories: null,
+  // Estado Offline-First y sincronización real (Firestore metadata.hasPendingWrites)
+  pendingSyncSources: new Set(),
+  hadPendingWrites: false,
   // Gráficos Chart.js
   charts: {
     weight: null,
@@ -800,6 +805,69 @@ function clearFirestoreListeners() {
   }
 }
 
+/**
+ * Espera brevemente confirmación del servidor sin congelar la UI en modo offline
+ * o con señal rural débil ("Lie-Fi"). Firestore persistentLocalCache guarda
+ * inmediatamente en IndexedDB y sincroniza solo cuando vuelve la señal.
+ */
+function awaitFirestoreWrite(writePromise, { timeoutMs = 650 } = {}) {
+  const safePromise = Promise.resolve(writePromise).catch((err) => {
+    console.error("Error sincronizando escritura Firestore:", err);
+    throw err;
+  });
+
+  if (!navigator.onLine) {
+    safePromise.catch(() => {});
+    return new Promise((resolve) =>
+      setTimeout(() => resolve({ synced: false, queued: true }), 40)
+    );
+  }
+
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const timer = setTimeout(() => {
+      if (!settled) {
+        settled = true;
+        resolve({ synced: false, queued: true });
+      }
+    }, timeoutMs);
+
+    safePromise.then(
+      () => {
+        clearTimeout(timer);
+        if (!settled) {
+          settled = true;
+          resolve({ synced: true, queued: false });
+        }
+      },
+      (err) => {
+        clearTimeout(timer);
+        if (!settled) {
+          settled = true;
+          reject(err);
+        }
+      }
+    );
+  });
+}
+
+function updatePendingSyncSource(sourceKey, hasPendingWrites) {
+  const hadAny = state.pendingSyncSources.size > 0;
+  if (hasPendingWrites) {
+    state.pendingSyncSources.add(sourceKey);
+    state.hadPendingWrites = true;
+  } else {
+    state.pendingSyncSources.delete(sourceKey);
+  }
+  const hasAnyNow = state.pendingSyncSources.size > 0;
+
+  if (hadAny && !hasAnyNow && state.hadPendingWrites && navigator.onLine) {
+    state.hadPendingWrites = false;
+    showToast("✓ Todos tus cambios offline se sincronizaron con la nube", "mint");
+  }
+  renderSyncStatus();
+}
+
 function subscribeMemoriesPaginated() {
   if (state.mode !== "firebase") return;
   if (state.unsubMemories) {
@@ -816,7 +884,9 @@ function subscribeMemoriesPaginated() {
   );
   state.unsubMemories = onSnapshot(
     q,
+    { includeMetadataChanges: true },
     (snap) => {
+      updatePendingSyncSource("memories", snap.metadata.hasPendingWrites);
       state.memories = snap.docs.map((d) => ({
         id: d.id,
         ...d.data(),
@@ -830,12 +900,15 @@ function subscribeMemoriesPaginated() {
 
 function subscribeFirestoreData() {
   clearFirestoreListeners();
+  state.pendingSyncSources.clear();
   const famRef = getFamilyRef();
 
   // 1. Perfil del bebé y ficha de emergencia
   const unsubProfile = onSnapshot(
     doc(famRef, "meta", "babyProfile"),
+    { includeMetadataChanges: true },
     (snap) => {
+      updatePendingSyncSource("profile", snap.metadata.hasPendingWrites);
       if (snap.exists()) {
         const data = snap.data();
         state.babyProfile = {
@@ -861,7 +934,9 @@ function subscribeFirestoreData() {
   // 2. Citas médicas
   const unsubAppointments = onSnapshot(
     collection(famRef, "appointments"),
+    { includeMetadataChanges: true },
     (snap) => {
+      updatePendingSyncSource("appointments", snap.metadata.hasPendingWrites);
       state.appointments = snap.docs.map((d) => ({
         id: d.id,
         ...d.data(),
@@ -874,7 +949,9 @@ function subscribeFirestoreData() {
   // 3. Mediciones de crecimiento
   const unsubMeasurements = onSnapshot(
     collection(famRef, "measurements"),
+    { includeMetadataChanges: true },
     (snap) => {
+      updatePendingSyncSource("measurements", snap.metadata.hasPendingWrites);
       state.measurements = snap.docs.map((d) => ({
         id: d.id,
         ...d.data(),
@@ -887,7 +964,9 @@ function subscribeFirestoreData() {
   // 4. Vacunas
   const unsubVaccines = onSnapshot(
     collection(famRef, "vaccines"),
+    { includeMetadataChanges: true },
     (snap) => {
+      updatePendingSyncSource("vaccines", snap.metadata.hasPendingWrites);
       state.vaccines = snap.docs.map((d) => ({
         id: d.id,
         ...d.data(),
@@ -900,7 +979,9 @@ function subscribeFirestoreData() {
   // 5. Bitácora de fiebre, medicamentos y síntomas
   const unsubHealth = onSnapshot(
     collection(famRef, "healthLogs"),
+    { includeMetadataChanges: true },
     (snap) => {
+      updatePendingSyncSource("health", snap.metadata.hasPendingWrites);
       state.healthLogs = snap.docs.map((d) => ({
         id: d.id,
         ...d.data(),
@@ -913,7 +994,9 @@ function subscribeFirestoreData() {
   // 6. Configuración de Tomas y Notificaciones
   const unsubFeedingSettings = onSnapshot(
     doc(famRef, "meta", "feedingSettings"),
+    { includeMetadataChanges: true },
     (snap) => {
+      updatePendingSyncSource("feedingSettings", snap.metadata.hasPendingWrites);
       if (snap.exists()) {
         state.feedingSettings = {
           ...DEFAULT_FEEDING_SETTINGS,
@@ -929,7 +1012,9 @@ function subscribeFirestoreData() {
   // 7. Tomas, gotitas y pañales diarios (últimos 30 días)
   const unsubDailyFeedings = onSnapshot(
     query(collection(famRef, "dailyFeedings"), orderBy("date", "desc"), limit(30)),
+    { includeMetadataChanges: true },
     (snap) => {
+      updatePendingSyncSource("dailyFeedings", snap.metadata.hasPendingWrites);
       const nextMap = {};
       snap.docs.forEach((d) => {
         const data = d.data();
@@ -1013,19 +1098,22 @@ async function saveBabyProfile(profile) {
     },
   };
   if (state.mode === "firebase") {
-    await setDoc(
-      doc(getFamilyRef(), "meta", "babyProfile"),
-      {
-        ...clean,
-        updatedAt: serverTimestamp(),
-        updatedBy: state.user?.email || "",
-      },
-      { merge: true }
+    return awaitFirestoreWrite(
+      setDoc(
+        doc(getFamilyRef(), "meta", "babyProfile"),
+        {
+          ...clean,
+          updatedAt: serverTimestamp(),
+          updatedBy: state.user?.email || "",
+        },
+        { merge: true }
+      )
     );
   } else {
     state.babyProfile = clean;
     saveDemoData();
     renderAll();
+    return { synced: true, queued: false };
   }
 }
 
@@ -1033,18 +1121,22 @@ async function saveCollectionItem(colName, id, payload) {
   if (state.mode === "firebase") {
     const colRef = collection(getFamilyRef(), colName);
     if (id) {
-      await updateDoc(doc(colRef, id), {
-        ...payload,
-        updatedAt: serverTimestamp(),
-        updatedBy: state.user?.email || "",
-      });
+      return awaitFirestoreWrite(
+        updateDoc(doc(colRef, id), {
+          ...payload,
+          updatedAt: serverTimestamp(),
+          updatedBy: state.user?.email || "",
+        })
+      );
     } else {
-      await addDoc(colRef, {
-        ...payload,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-        createdBy: state.user?.email || "",
-      });
+      return awaitFirestoreWrite(
+        addDoc(colRef, {
+          ...payload,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+          createdBy: state.user?.email || "",
+        })
+      );
     }
   } else {
     const list = state[colName];
@@ -1056,16 +1148,20 @@ async function saveCollectionItem(colName, id, payload) {
     }
     saveDemoData();
     renderAll();
+    return { synced: true, queued: false };
   }
 }
 
 async function deleteCollectionItem(colName, id) {
   if (state.mode === "firebase") {
-    await deleteDoc(doc(collection(getFamilyRef(), colName), id));
+    return awaitFirestoreWrite(
+      deleteDoc(doc(collection(getFamilyRef(), colName), id))
+    );
   } else {
     state[colName] = state[colName].filter((item) => item.id !== id);
     saveDemoData();
     renderAll();
+    return { synced: true, queued: false };
   }
 }
 
@@ -1292,17 +1388,101 @@ function formatCompactAge(ageObj) {
   return parts.join(" ");
 }
 
+function renderSyncStatus() {
+  const syncBadge = document.getElementById("sync-badge");
+  const syncText = document.getElementById("sync-badge-text");
+  const heroSyncBadge = document.getElementById("hero-sync-badge");
+  const heroSyncDot = document.getElementById("hero-sync-dot");
+  const offlineBanner = document.getElementById("offline-sync-banner");
+  if (!syncBadge) return;
+
+  const hasPending = state.pendingSyncSources.size > 0;
+  const isOffline = !navigator.onLine;
+
+  if (state.mode === "demo") {
+    syncBadge.className =
+      "inline-flex items-center gap-1.5 px-2.5 py-1.5 sm:py-1 rounded-full bg-peachSoft border border-peach/80 text-[11px] font-semibold text-[#7C2D12] cursor-pointer";
+    syncBadge.querySelector("span").className = "w-2 h-2 rounded-full bg-[#FB923C]";
+    syncBadge.title = "Demo local";
+    if (syncText) syncText.textContent = "Demo local";
+    if (heroSyncBadge) heroSyncBadge.title = "Demo local";
+    if (heroSyncDot) heroSyncDot.className = "w-2.5 h-2.5 rounded-full bg-[#FB923C] ring-2 ring-white/40";
+    if (offlineBanner) {
+      offlineBanner.classList.add("hidden");
+      offlineBanner.innerHTML = "";
+    }
+  } else if (hasPending) {
+    syncBadge.className =
+      "inline-flex items-center gap-1.5 px-2.5 py-1.5 sm:py-1 rounded-full bg-peachSoft border border-peach/80 text-[11px] font-semibold text-[#7C2D12] cursor-pointer";
+    syncBadge.querySelector("span").className = "w-2 h-2 rounded-full bg-[#F59E0B] animate-pulse";
+    syncBadge.title = "Cambios guardados en este celular · se subirán al volver la señal";
+    if (syncText) syncText.textContent = "Pendiente";
+    if (heroSyncBadge) heroSyncBadge.title = "Cambios guardados en este celular · esperando señal";
+    if (heroSyncDot) heroSyncDot.className = "w-2.5 h-2.5 rounded-full bg-[#FBBF24] ring-2 ring-white/50 animate-pulse";
+    if (offlineBanner) {
+      offlineBanner.classList.remove("hidden");
+      offlineBanner.innerHTML = `
+        <div class="pastel-card-peach rounded-3xl px-4 py-2.5 flex items-center gap-2.5 text-xs">
+          <span class="w-2.5 h-2.5 rounded-full bg-[#F59E0B] animate-pulse shrink-0"></span>
+          <p class="text-[#7C2D12] font-semibold leading-snug">
+            <strong>Modo sin señal:</strong> tus cambios están guardados en este celular y se sincronizarán solos al volver la cobertura.
+          </p>
+        </div>
+      `;
+    }
+  } else if (isOffline) {
+    syncBadge.className =
+      "inline-flex items-center gap-1.5 px-2.5 py-1.5 sm:py-1 rounded-full bg-peachSoft border border-peach/80 text-[11px] font-semibold text-[#7C2D12] cursor-pointer";
+    syncBadge.querySelector("span").className = "w-2 h-2 rounded-full bg-[#FB923C]";
+    syncBadge.title = "Sin conexión · usando copia guardada en el celular";
+    if (syncText) syncText.textContent = "Sin señal";
+    if (heroSyncBadge) heroSyncBadge.title = "Sin conexión · puedes consultar y registrar todo";
+    if (heroSyncDot) heroSyncDot.className = "w-2.5 h-2.5 rounded-full bg-[#FB923C] ring-2 ring-white/40";
+    if (offlineBanner) {
+      offlineBanner.classList.remove("hidden");
+      offlineBanner.innerHTML = `
+        <div class="rounded-3xl bg-skySoft border border-skyPastel/70 px-4 py-2.5 flex items-center gap-2.5 text-xs">
+          <span class="w-2.5 h-2.5 rounded-full bg-[#FB923C] shrink-0"></span>
+          <p class="text-ink font-medium leading-snug">
+            <strong>Sin internet:</strong> trabajando con datos guardados. Lo que anotes ahora se subirá al volver la señal.
+          </p>
+        </div>
+      `;
+    }
+  } else {
+    syncBadge.className =
+      "inline-flex items-center gap-1.5 px-2.5 py-1.5 sm:py-1 rounded-full bg-mintSoft border border-mint/80 text-[11px] font-semibold text-[#166534] cursor-pointer";
+    syncBadge.querySelector("span").className = "w-2 h-2 rounded-full bg-[#22C55E]";
+    syncBadge.title = "Sincronizado en la nube";
+    if (syncText) syncText.textContent = "Sincronizado";
+    if (heroSyncBadge) heroSyncBadge.title = "Sincronizado en la nube";
+    if (heroSyncDot) heroSyncDot.className = "w-2.5 h-2.5 rounded-full bg-[#4ADE80] ring-2 ring-white/40";
+    if (offlineBanner) {
+      offlineBanner.classList.add("hidden");
+      offlineBanner.innerHTML = "";
+    }
+  }
+}
+
+function showSyncStatusToast() {
+  if (state.mode === "demo") {
+    showToast("Modo Prueba Local: los datos se guardan solo en este navegador.", "peach");
+  } else if (state.pendingSyncSources.size > 0) {
+    showToast("Tienes cambios guardados en el celular esperando cobertura para subir.", "peach");
+  } else if (!navigator.onLine) {
+    showToast("Sin señal: puedes ver y registrar todo. Se sincronizará al volver la red.", "sky");
+  } else {
+    showToast("✓ Todo sincronizado en tiempo real con la nube.", "mint");
+  }
+}
+
 function renderHeader() {
   const nameEl = document.getElementById("header-baby-name");
   const ageEl = document.getElementById("header-baby-age");
   const correctedEl = document.getElementById("header-baby-corrected-age");
   const dobBanner = document.getElementById("missing-dob-banner");
-  const syncBadge = document.getElementById("sync-badge");
-  const syncText = document.getElementById("sync-badge-text");
   const heroNameEl = document.getElementById("hero-baby-name");
   const heroAgeEl = document.getElementById("hero-baby-age-summary");
-  const heroSyncBadge = document.getElementById("hero-sync-badge");
-  const heroSyncDot = document.getElementById("hero-sync-dot");
 
   const babyName = state.babyProfile.name || "Lucca";
   nameEl.textContent = babyName;
@@ -1350,31 +1530,7 @@ function renderHeader() {
     dobBanner.classList.remove("hidden");
   }
 
-  if (state.mode === "demo") {
-    syncBadge.className =
-      "inline-flex items-center gap-1.5 px-2.5 py-1.5 sm:py-1 rounded-full bg-peachSoft border border-peach/80 text-[11px] font-semibold text-[#7C2D12]";
-    syncBadge.querySelector("span").className = "w-2 h-2 rounded-full bg-[#FB923C]";
-    syncBadge.title = "Demo local";
-    syncText.textContent = "Demo local";
-    if (heroSyncBadge) heroSyncBadge.title = "Demo local";
-    if (heroSyncDot) heroSyncDot.className = "w-2.5 h-2.5 rounded-full bg-[#FB923C] ring-2 ring-white/40";
-  } else if (!navigator.onLine) {
-    syncBadge.className =
-      "inline-flex items-center gap-1.5 px-2.5 py-1.5 sm:py-1 rounded-full bg-peachSoft border border-peach/80 text-[11px] font-semibold text-[#7C2D12]";
-    syncBadge.querySelector("span").className = "w-2 h-2 rounded-full bg-[#FB923C]";
-    syncBadge.title = "Sin conexión";
-    syncText.textContent = "Sin conexión";
-    if (heroSyncBadge) heroSyncBadge.title = "Sin conexión";
-    if (heroSyncDot) heroSyncDot.className = "w-2.5 h-2.5 rounded-full bg-[#FB923C] ring-2 ring-white/40";
-  } else {
-    syncBadge.className =
-      "inline-flex items-center gap-1.5 px-2.5 py-1.5 sm:py-1 rounded-full bg-mintSoft border border-mint/80 text-[11px] font-semibold text-[#166534]";
-    syncBadge.querySelector("span").className = "w-2 h-2 rounded-full bg-[#22C55E]";
-    syncBadge.title = "Sincronizado";
-    syncText.textContent = "Sincronizado";
-    if (heroSyncBadge) heroSyncBadge.title = "Sincronizado en la nube";
-    if (heroSyncDot) heroSyncDot.className = "w-2.5 h-2.5 rounded-full bg-[#4ADE80] ring-2 ring-white/40";
-  }
+  renderSyncStatus();
 }
 
 function renderAll() {
@@ -2288,19 +2444,25 @@ function switchHomeSubtab(subtab) {
 
 function getDayFeedingDoc(dateISO) {
   const existing = state.dailyFeedingsMap[dateISO];
+  const feedings = Array.isArray(existing?.feedings)
+    ? existing.feedings
+        .map((f) => ({ ...f, drops: Array.isArray(f.drops) ? [...f.drops] : [] }))
+        .sort((a, b) => (a.time || "").localeCompare(b.time || ""))
+    : [];
+  const diapers = Array.isArray(existing?.diapers)
+    ? existing.diapers
+        .map((d) => ({ ...d }))
+        .sort((a, b) => (a.time || "").localeCompare(b.time || ""))
+    : [];
   return {
     date: dateISO,
-    feedings: Array.isArray(existing?.feedings)
-      ? existing.feedings.map((f) => ({ ...f, drops: Array.isArray(f.drops) ? [...f.drops] : [] }))
-      : [],
+    feedings,
     drops: {
       acevit: { done: false, time: "", by: "", ...(existing?.drops?.acevit || {}) },
       zinc: { done: false, time: "", by: "", ...(existing?.drops?.zinc || {}) },
       iron: { done: false, time: "", by: "", ...(existing?.drops?.iron || {}) },
     },
-    diapers: Array.isArray(existing?.diapers)
-      ? existing.diapers.map((d) => ({ ...d }))
-      : [],
+    diapers,
   };
 }
 
@@ -2330,19 +2492,143 @@ async function saveFeedingSettings(partial) {
     ...state.feedingSettings,
     ...partial,
   };
+  state.feedingSettings = next;
   if (state.mode === "firebase") {
-    await setDoc(
-      doc(getFamilyRef(), "meta", "feedingSettings"),
-      {
-        ...next,
-        updatedAt: serverTimestamp(),
-      },
-      { merge: true }
+    return awaitFirestoreWrite(
+      setDoc(
+        doc(getFamilyRef(), "meta", "feedingSettings"),
+        {
+          ...next,
+          updatedAt: serverTimestamp(),
+        },
+        { merge: true }
+      )
     );
   } else {
-    state.feedingSettings = next;
     saveDemoData();
     renderFeedings();
+    return { synced: true, queued: false };
+  }
+}
+
+async function syncLatestFeedingMeta() {
+  const latest = getLatestFeedingAcrossDays();
+  const prevLatestMs = Number(state.feedingSettings.lastFeedingAtMs) || 0;
+  const nextLatestMs = latest?.timestampMs || 0;
+  const settingsPatch = {
+    lastFeedingAtMs: nextLatestMs,
+    lastFeedingTime: latest?.time || "",
+    lastFeedingDate: latest?.date || "",
+    lastFeedingType: latest?.type || "",
+  };
+  if (nextLatestMs > prevLatestMs) {
+    settingsPatch.lastIntervalAlertForMs = 0;
+    settingsPatch.lastIntervalRepeatForMs = 0;
+  }
+  await saveFeedingSettings(settingsPatch);
+}
+
+/**
+ * Escritura atómica libre de conflictos (arrayUnion) al añadir una toma nueva.
+ * Si mamá y papá registran tomas sin señal el mismo día, Firestore las fusiona
+ * sin sobrescribir las del otro al recuperar cobertura.
+ */
+async function appendDailyFeedingEntry(dateISO, entry, autoDrops = []) {
+  const dayDoc = getDayFeedingDoc(dateISO);
+  dayDoc.feedings.push(entry);
+  const dropPatch = {};
+  autoDrops.forEach((dropKey) => {
+    if (!dayDoc.drops[dropKey]?.done) {
+      const val = {
+        done: true,
+        time: entry.time,
+        by: state.user?.email || "",
+      };
+      dayDoc.drops[dropKey] = val;
+      dropPatch[dropKey] = val;
+    }
+  });
+  state.dailyFeedingsMap[dateISO] = dayDoc;
+  renderFeedings();
+
+  let res = { synced: true, queued: false };
+  if (state.mode === "firebase") {
+    const payload = {
+      date: dateISO,
+      feedings: arrayUnion(entry),
+      updatedAt: serverTimestamp(),
+      updatedBy: state.user?.email || "",
+    };
+    if (Object.keys(dropPatch).length > 0) {
+      payload.drops = dropPatch;
+    }
+    res = await awaitFirestoreWrite(
+      setDoc(doc(getFamilyRef(), "dailyFeedings", dateISO), payload, { merge: true })
+    );
+  } else {
+    saveDemoData();
+  }
+
+  await syncLatestFeedingMeta();
+  renderFeedings();
+  return res;
+}
+
+/**
+ * Escritura atómica libre de conflictos (arrayUnion) al añadir un pañal nuevo.
+ */
+async function appendDailyDiaperEntry(dateISO, entry) {
+  const dayDoc = getDayFeedingDoc(dateISO);
+  dayDoc.diapers.push(entry);
+  state.dailyFeedingsMap[dateISO] = dayDoc;
+  renderDiapers();
+
+  let res = { synced: true, queued: false };
+  if (state.mode === "firebase") {
+    res = await awaitFirestoreWrite(
+      setDoc(
+        doc(getFamilyRef(), "dailyFeedings", dateISO),
+        {
+          date: dateISO,
+          diapers: arrayUnion(entry),
+          updatedAt: serverTimestamp(),
+          updatedBy: state.user?.email || "",
+        },
+        { merge: true }
+      )
+    );
+  } else {
+    saveDemoData();
+  }
+  renderDiapers();
+  return res;
+}
+
+/**
+ * Actualización atómica de una sola gotita sin pisar otras gotitas ni arreglos offline.
+ */
+async function toggleDailyDropAtomic(dateISO, dropKey, nextValue) {
+  const dayDoc = getDayFeedingDoc(dateISO);
+  dayDoc.drops[dropKey] = nextValue;
+  state.dailyFeedingsMap[dateISO] = dayDoc;
+  renderFeedings();
+
+  if (state.mode === "firebase") {
+    return awaitFirestoreWrite(
+      setDoc(
+        doc(getFamilyRef(), "dailyFeedings", dateISO),
+        {
+          date: dateISO,
+          drops: { [dropKey]: nextValue },
+          updatedAt: serverTimestamp(),
+          updatedBy: state.user?.email || "",
+        },
+        { merge: true }
+      )
+    );
+  } else {
+    saveDemoData();
+    return { synced: true, queued: false };
   }
 }
 
@@ -2354,43 +2640,36 @@ async function saveDayFeedingDoc(dateISO, dayDoc, { syncLatest = true } = {}) {
     dayDoc.diapers = [];
   }
   state.dailyFeedingsMap[dateISO] = dayDoc;
+  renderFeedings();
+  renderDiapers();
 
+  let res = { synced: true, queued: false };
   if (state.mode === "firebase") {
-    await setDoc(
-      doc(getFamilyRef(), "dailyFeedings", dateISO),
-      {
-        date: dateISO,
-        feedings: dayDoc.feedings,
-        drops: dayDoc.drops,
-        diapers: dayDoc.diapers,
-        updatedAt: serverTimestamp(),
-        updatedBy: state.user?.email || "",
-      },
-      { merge: true }
+    res = await awaitFirestoreWrite(
+      setDoc(
+        doc(getFamilyRef(), "dailyFeedings", dateISO),
+        {
+          date: dateISO,
+          feedings: dayDoc.feedings,
+          drops: dayDoc.drops,
+          diapers: dayDoc.diapers,
+          updatedAt: serverTimestamp(),
+          updatedBy: state.user?.email || "",
+        },
+        { merge: true }
+      )
     );
   } else {
     saveDemoData();
   }
 
   if (syncLatest) {
-    const latest = getLatestFeedingAcrossDays();
-    const prevLatestMs = Number(state.feedingSettings.lastFeedingAtMs) || 0;
-    const nextLatestMs = latest?.timestampMs || 0;
-    const settingsPatch = {
-      lastFeedingAtMs: nextLatestMs,
-      lastFeedingTime: latest?.time || "",
-      lastFeedingDate: latest?.date || "",
-      lastFeedingType: latest?.type || "",
-    };
-    if (nextLatestMs > prevLatestMs) {
-      settingsPatch.lastIntervalAlertForMs = 0;
-      settingsPatch.lastIntervalRepeatForMs = 0;
-    }
-    await saveFeedingSettings(settingsPatch);
+    await syncLatestFeedingMeta();
   }
 
   renderFeedings();
   renderDiapers();
+  return res;
 }
 
 function getTodayPendingFeedingsSummary() {
@@ -6511,11 +6790,27 @@ async function handleGoogleSignIn() {
 
 async function handleSignOut() {
   clearFirestoreListeners();
+  state.pendingSyncSources.clear();
+  try {
+    localStorage.removeItem(LAST_AUTH_USER_KEY);
+  } catch (_) {}
   if (state.mode === "firebase" && auth) {
     await signOut(auth);
   }
   state.user = null;
   showScreen("auth");
+}
+
+function enterAuthenticatedApp(user) {
+  state.mode = "firebase";
+  state.user = user;
+  try {
+    if (user?.email) localStorage.setItem(LAST_AUTH_USER_KEY, user.email);
+  } catch (_) {}
+  showAuthError("");
+  showScreen("app");
+  subscribeFirestoreData();
+  renderSyncStatus();
 }
 
 async function bootstrapAuth() {
@@ -6526,14 +6821,51 @@ async function bootstrapAuth() {
     return;
   }
 
-  try {
-    await getRedirectResult(auth);
-  } catch (err) {
-    console.warn("Resultado redirect Google Auth:", err);
+  let authResolved = false;
+
+  // Salvavidas de arranque (3.5s): jamás quedar pegado en "Preparando el historial…"
+  const rescueBtn = document.getElementById("btn-loading-rescue");
+  const loadingText = document.getElementById("loading-status-text");
+  const rescueTimer = setTimeout(() => {
+    if (authResolved) return;
+    if (auth?.currentUser) {
+      authResolved = true;
+      enterAuthenticatedApp(auth.currentUser);
+      return;
+    }
+    let lastEmail = "";
+    try {
+      lastEmail = localStorage.getItem(LAST_AUTH_USER_KEY) || "";
+    } catch (_) {}
+    if (lastEmail) {
+      if (loadingText) {
+        loadingText.textContent = "Señal débil detectada. Abriendo datos guardados…";
+      }
+      authResolved = true;
+      enterAuthenticatedApp({ email: lastEmail, displayName: "Familia (Offline)" });
+    } else if (rescueBtn) {
+      if (loadingText) {
+        loadingText.textContent = "La conexión está tardando más de lo normal.";
+      }
+      rescueBtn.classList.remove("hidden");
+    }
+  }, 3500);
+
+  if (rescueBtn) {
+    rescueBtn.addEventListener("click", () => {
+      clearTimeout(rescueTimer);
+      authResolved = true;
+      showScreen("auth");
+    });
   }
 
+  // Registrar onAuthStateChanged PRIMERO (resuelve desde caché local IndexedDB al instante sin esperar red)
   onAuthStateChanged(auth, async (user) => {
+    clearTimeout(rescueTimer);
     if (!user) {
+      // Si ya entramos con caché offline sin red, no expulsar al usuario hasta verificar online
+      if (authResolved && !navigator.onLine) return;
+      authResolved = true;
       clearFirestoreListeners();
       state.user = null;
       showScreen("auth");
@@ -6547,6 +6879,7 @@ async function bootstrapAuth() {
     const userEmail = (user.email || "").toLowerCase();
 
     if (allowed.length > 0 && !allowed.includes(userEmail)) {
+      authResolved = true;
       await signOut(auth);
       showAuthError(
         `La cuenta ${user.email} no está autorizada en este espacio familiar. Agrega el correo en firebase-config.js y firestore.rules.`
@@ -6555,12 +6888,23 @@ async function bootstrapAuth() {
       return;
     }
 
-    state.mode = "firebase";
+    const alreadySubscribedSameUser =
+      authResolved && state.user?.email === user.email && state.unsubscribers.length > 0;
+    authResolved = true;
     state.user = user;
-    showAuthError("");
-    showScreen("app");
-    subscribeFirestoreData();
+    if (!alreadySubscribedSameUser) {
+      enterAuthenticatedApp(user);
+    } else {
+      renderSyncStatus();
+    }
   });
+
+  // getRedirectResult corre en segundo plano SOLO si hay red (NUNCA bloquea el arranque)
+  if (navigator.onLine) {
+    getRedirectResult(auth).catch((err) => {
+      console.warn("Resultado redirect Google Auth:", err);
+    });
+  }
 }
 
 /* ============================================================================
@@ -6581,6 +6925,12 @@ function bindEvents() {
   document
     .getElementById("btn-hero-signout")
     .addEventListener("click", handleSignOut);
+  document
+    .getElementById("sync-badge")
+    .addEventListener("click", showSyncStatusToast);
+  document
+    .getElementById("hero-sync-badge")
+    .addEventListener("click", showSyncStatusToast);
 
   // Alternar tema claro / oscuro
   document.querySelectorAll("[data-theme-toggle]").forEach((btn) => {
@@ -6888,21 +7238,22 @@ function bindEvents() {
 
       if (action === "quick-diaper-pee" || action === "quick-diaper-poop") {
         const type = action === "quick-diaper-poop" ? "pee_poop" : "pee";
-        const dayDoc = getDayFeedingDoc(dateISO);
         const nowTime = getNowTimeHHMM();
         const ts =
           parseLocalDateTime(dateISO, nowTime)?.getTime() || Date.now();
-        dayDoc.diapers.push({
+        const entry = {
           id: createId("dia"),
           type,
           time: nowTime,
           timestampMs: ts,
           notes: "",
           by: state.user?.email || "",
-        });
-        await saveDayFeedingDoc(dateISO, dayDoc, { syncLatest: false });
+        };
+        const res = await appendDailyDiaperEntry(dateISO, entry);
         showToast(
-          type === "pee_poop"
+          res?.queued
+            ? `☁️ Pañal guardado sin señal · ${nowTime}`
+            : type === "pee_poop"
             ? `💩 Pipí + Popó registrado · ${nowTime}`
             : `💧 Solo pipí registrado · ${nowTime}`,
           type === "pee_poop" ? "peach" : "sky"
@@ -6953,20 +7304,26 @@ function bindEvents() {
         by: state.user?.email || "",
       };
 
+      let res;
       if (id) {
         const idx = dayDoc.diapers.findIndex((d) => d.id === id);
         if (idx >= 0) dayDoc.diapers[idx] = entry;
         else dayDoc.diapers.push(entry);
+        state.selectedFeedingDate = dateISO;
+        res = await saveDayFeedingDoc(dateISO, dayDoc, { syncLatest: false });
       } else {
-        dayDoc.diapers.push(entry);
+        state.selectedFeedingDate = dateISO;
+        res = await appendDailyDiaperEntry(dateISO, entry);
       }
 
-      state.selectedFeedingDate = dateISO;
-      await saveDayFeedingDoc(dateISO, dayDoc, { syncLatest: false });
       closeModal("modal-diaper");
       showToast(
-        id ? "Cambio de pañal actualizado" : "Cambio de pañal guardado",
-        "mint"
+        res?.queued
+          ? "☁️ Pañal guardado en tu celular · subirá al volver la señal"
+          : id
+          ? "Cambio de pañal actualizado"
+          : "Cambio de pañal guardado",
+        res?.queued ? "peach" : "mint"
       );
     });
 
@@ -6993,12 +7350,11 @@ function bindEvents() {
       const cfg = state.feedingSettings || DEFAULT_FEEDING_SETTINGS;
 
       if (action === "quick-breast-bottle") {
-        const dayDoc = getDayFeedingDoc(dateISO);
         const nowTime = getNowTimeHHMM();
         const ts =
           parseLocalDateTime(dateISO, nowTime)?.getTime() || Date.now();
         const breastMl = Number(cfg.breastTargetMl) || 120;
-        dayDoc.feedings.push({
+        const entry = {
           id: createId("fed"),
           type: "breast_bottle",
           time: nowTime,
@@ -7007,38 +7363,41 @@ function bindEvents() {
           drops: [],
           notes: "",
           by: state.user?.email || "",
-        });
-        await saveDayFeedingDoc(dateISO, dayDoc);
+        };
+        const res = await appendDailyFeedingEntry(dateISO, entry);
         showToast(
-          `💛 Leche materna (${breastMl} ml) registrada · ${nowTime}`,
-          "mint"
+          res?.queued
+            ? `☁️ Materna (${breastMl} ml) guardada sin señal · ${nowTime}`
+            : `💛 Leche materna (${breastMl} ml) registrada · ${nowTime}`,
+          res?.queued ? "peach" : "mint"
         );
       } else if (action === "quick-formula-slot") {
-        const dayDoc = getDayFeedingDoc(dateISO);
         const nowTime = getNowTimeHHMM();
         const ts =
           parseLocalDateTime(dateISO, nowTime)?.getTime() || Date.now();
-        dayDoc.feedings.push({
+        const fMl = Number(cfg.formulaTargetMl) || 120;
+        const entry = {
           id: createId("fed"),
           type: "formula",
           time: nowTime,
           timestampMs: ts,
-          ml: Number(cfg.formulaTargetMl) || 120,
+          ml: fMl,
           drops: [],
           notes: "",
           by: state.user?.email || "",
-        });
-        await saveDayFeedingDoc(dateISO, dayDoc);
+        };
+        const res = await appendDailyFeedingEntry(dateISO, entry);
         showToast(
-          `🍼 Refuerzo fórmula (${cfg.formulaTargetMl || 120} ml) registrado · ${nowTime}`,
-          "mint"
+          res?.queued
+            ? `☁️ Refuerzo (${fMl} ml) guardado sin señal · ${nowTime}`
+            : `🍼 Refuerzo fórmula (${fMl} ml) registrado · ${nowTime}`,
+          res?.queued ? "peach" : "mint"
         );
       } else if (action === "quick-breast") {
-        const dayDoc = getDayFeedingDoc(dateISO);
         const nowTime = getNowTimeHHMM();
         const ts =
           parseLocalDateTime(dateISO, nowTime)?.getTime() || Date.now();
-        dayDoc.feedings.push({
+        const entry = {
           id: createId("fed"),
           type: "breast",
           time: nowTime,
@@ -7047,28 +7406,35 @@ function bindEvents() {
           drops: [],
           notes: "",
           by: state.user?.email || "",
-        });
-        await saveDayFeedingDoc(dateISO, dayDoc);
-        showToast(`🤱 Toma de pecho directo registrada · ${nowTime}`, "lavender");
+        };
+        const res = await appendDailyFeedingEntry(dateISO, entry);
+        showToast(
+          res?.queued
+            ? `☁️ Pecho directo guardado sin señal · ${nowTime}`
+            : `🤱 Toma de pecho directo registrada · ${nowTime}`,
+          res?.queued ? "peach" : "lavender"
+        );
       } else if (action === "open-custom-feeding") {
         openFeedingModal(null, "breast_bottle");
       } else if (action === "toggle-daily-drop" && dropKey) {
         const dayDoc = getDayFeedingDoc(dateISO);
         const prevDone = Boolean(dayDoc.drops[dropKey]?.done);
-        dayDoc.drops[dropKey] = prevDone
+        const nextDropVal = prevDone
           ? { done: false, time: "", by: "" }
           : {
               done: true,
               time: getNowTimeHHMM(),
               by: state.user?.email || "",
             };
-        await saveDayFeedingDoc(dateISO, dayDoc, { syncLatest: false });
+        const res = await toggleDailyDropAtomic(dateISO, dropKey, nextDropVal);
         const def = DROP_DEFINITIONS.find((d) => d.key === dropKey);
         showToast(
-          prevDone
+          res?.queued
+            ? `☁️ ${def?.label || dropKey} guardada sin señal`
+            : prevDone
             ? `${def?.label || dropKey} desmarcada`
             : `✓ ${def?.label || dropKey} registrada`,
-          prevDone ? "peach" : "mint"
+          res?.queued || prevDone ? "peach" : "mint"
         );
       } else if (action === "edit-feeding") {
         const dayDoc = getDayFeedingDoc(dateISO);
@@ -7127,29 +7493,36 @@ function bindEvents() {
         by: state.user?.email || "",
       };
 
+      let res;
       if (id) {
         const idx = dayDoc.feedings.findIndex((f) => f.id === id);
         if (idx >= 0) dayDoc.feedings[idx] = entry;
         else dayDoc.feedings.push(entry);
+        drops.forEach((dropKey) => {
+          if (!dayDoc.drops[dropKey]?.done) {
+            dayDoc.drops[dropKey] = {
+              done: true,
+              time,
+              by: state.user?.email || "",
+            };
+          }
+        });
+        state.selectedFeedingDate = dateISO;
+        res = await saveDayFeedingDoc(dateISO, dayDoc);
       } else {
-        dayDoc.feedings.push(entry);
+        state.selectedFeedingDate = dateISO;
+        res = await appendDailyFeedingEntry(dateISO, entry, drops);
       }
 
-      // Sincronizar automáticamente las gotitas marcadas en esta toma con el checklist del día
-      drops.forEach((dropKey) => {
-        if (!dayDoc.drops[dropKey]?.done) {
-          dayDoc.drops[dropKey] = {
-            done: true,
-            time,
-            by: state.user?.email || "",
-          };
-        }
-      });
-
-      state.selectedFeedingDate = dateISO;
-      await saveDayFeedingDoc(dateISO, dayDoc);
       closeModal("modal-feeding");
-      showToast(id ? "Toma actualizada" : "Toma guardada correctamente", "mint");
+      showToast(
+        res?.queued
+          ? "☁️ Toma guardada en tu celular · subirá al volver la señal"
+          : id
+          ? "Toma actualizada"
+          : "Toma guardada correctamente",
+        res?.queued ? "peach" : "mint"
+      );
     });
 
   document

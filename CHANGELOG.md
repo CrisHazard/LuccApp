@@ -4,6 +4,21 @@ Todos los cambios relevantes de **LuccApp** se documentan en este archivo en ord
 
 ---
 
+## [v1.14.0] — 2026-12-29
+### Añadido
+- **Arquitectura Offline-First real (funciona en Modo Avión y con señal rural débil / *Lie-Fi*):**
+  - **Indicador real de sincronización (`metadata.hasPendingWrites`):** muestra 🟢 *Sincronizado*, 🟡 *Pendiente* (con pulso y banner informativo de cambios guardados en el celular esperando cobertura) u 🟠 *Sin señal*, más notificación automática cuando todos los cambios offline terminan de subir a la nube.
+  - **Escrituras atómicas anti-colisiones (`arrayUnion`):** nuevas tomas, pañales y gotitas se fusionan atómicamente en Firestore para que si mamá y papá registran datos sin señal el mismo día, no se sobrescriban al reconectarse.
+  - **Salvavidas de arranque (3.5 s):** evita quedar atrapado en *"Preparando el historial de tu bebé…"* si la red móvil tarda demasiado.
+
+### Corregido
+- **Bloqueo en arranque sin señal / señal rural débil:** `onAuthStateChanged` ahora se registra primero (resolviendo desde caché local de IndexedDB al instante) y `getRedirectResult(auth)` corre en segundo plano solo cuando hay red.
+- **Timeouts en Service Worker (`sw.js`, `luccapp-v1.14.0`):** `Network-First` ahora aplica un límite de **2.5 segundos** antes de servir la app desde caché, usa **Cache-First** para imágenes/CDNs y pre-cachea Tailwind, Chart.js, jsPDF y los SDKs de Firebase v10.14.1 durante la instalación.
+- **Botones congelados al guardar offline:** `awaitFirestoreWrite` cierra los modales en < 0.65 s con guardado optimista en IndexedDB y confirmación visual de cola offline.
+- Scripts de Chart.js y jsPDF cargados con `defer` en `index.html` para acelerar el primer pintado en redes lentas.
+
+---
+
 ## [v1.13.0] — 2026-12-24
 ### Añadido
 - **Nueva sub-pestaña dedicada `🧷 Pañales` en Inicio** (`🍼 Tomas | 🧷 Pañales | 📅 Citas | 🌡️ Salud`):

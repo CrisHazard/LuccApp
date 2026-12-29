@@ -48,10 +48,11 @@
   - *Compresión client-side con Canvas:* las imágenes se redimensionan y comprimen antes de persistirse para respetar holgadamente el límite de 1 MiB por documento en Firestore sin requerir Storage de pago.
   - *Paginación en consultas de Firestore (`orderBy + limit`):* el álbum *Recuerdos* carga lotes de 12 fotos bajo demanda y *Tomas diarias* consulta ventanas de 30 días para minimizar lecturas y transferencia mensual.
   - *Recordatorios `.ics` nativos:* delega las alarmas de citas y vacunas al calendario nativo de iOS/Android.
-- **Compatibilidad Safari iOS / PWA:**
-  - Fallback automático de `signInWithPopup` a `signInWithRedirect` para entornos standalone en iOS.
-  - Estrategia *Network-First* con `cache: "no-cache"`, versionado de query string (`?v=X.Y.Z`) y cabeceras `Cache-Control: no-cache` en `firebase.json` para evitar caché agresivo en Safari móvil.
-  - Manejo de áreas seguras (`env(safe-area-inset-top/bottom)`) para evitar el difuminado superior de la barra de estado de iOS Safari.
+- **Arquitectura Offline-First y Compatibilidad Safari iOS / PWA (`v1.14.0`):**
+  - *Resiliencia ante señal rural débil ("Lie-Fi") y Modo Avión:* `sw.js` aplica `Network-First` con timeout de 2.5 s, `Cache-First` para imágenes y CDNs, y pre-caché de los SDKs de Firebase/librerías.
+  - *Arranque no bloqueante:* `onAuthStateChanged` resuelve al instante desde caché local IndexedDB sin bloquearse esperando `getRedirectResult`, con salvavidas de 3.5 s.
+  - *Guardado optimista + fusión sin conflictos:* escrituras inmediatas en `persistentLocalCache`, seguimiento real de `metadata.hasPendingWrites` y operaciones atómicas `arrayUnion` en tomas y pañales para que ambos padres puedan registrar datos sin señal sin sobrescribirse.
+  - Fallback automático de `signInWithPopup` a `signInWithRedirect` para entornos standalone en iOS y manejo de áreas seguras (`env(safe-area-inset-top/bottom)`).
 - **Seguridad y privacidad:**
   - Reglas de Firestore (`firestore.rules`) restringidas por lista blanca de correos verificados con Google Auth bajo un espacio familiar compartido (`families/{familyId}`).
   - Credenciales de Firebase, reglas personales y llaves de cuenta de servicio permanecen excluidas del repositorio mediante `.gitignore` y secretos encriptados en Cloudflare.

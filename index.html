@@ -84,12 +84,12 @@
       };
     </script>
 
-    <!-- Chart.js + jsPDF + jsPDF-AutoTable CDNs -->
-    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.4/dist/jspdf.plugin.autotable.min.js"></script>
+    <!-- Chart.js + jsPDF + jsPDF-AutoTable CDNs (defer para no bloquear arranque con señal débil) -->
+    <script defer src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.4/dist/jspdf.plugin.autotable.min.js"></script>
 
-    <link rel="stylesheet" href="./styles.css?v=1.13.0" />
+    <link rel="stylesheet" href="./styles.css?v=1.14.0" />
   </head>
 
   <body class="is-home bg-ivory text-ink antialiased selection:bg-skyPastel/40">
@@ -115,7 +115,16 @@
       <h1 class="font-display text-2xl font-extrabold text-ink tracking-tight">
         LuccApp
       </h1>
-      <p class="text-sm text-muted mt-1">Preparando el historial de tu bebé…</p>
+      <p id="loading-status-text" class="text-sm text-muted mt-1">
+        Preparando el historial de tu bebé…
+      </p>
+      <button
+        id="btn-loading-rescue"
+        type="button"
+        class="hidden mt-5 btn-primary btn-pill px-5 py-2.5 text-xs"
+      >
+        Abrir con datos guardados
+      </button>
     </div>
 
     <!-- ======================================================================
@@ -296,15 +305,16 @@
               Instalar
             </button>
 
-            <!-- Estado de sincronización / modo (compacto en móvil para mostrar edades completas) -->
-            <span
+            <!-- Estado de sincronización / modo (tocable para ver detalle offline/pendientes) -->
+            <button
               id="sync-badge"
-              class="inline-flex items-center gap-1.5 px-2.5 py-1.5 sm:py-1 rounded-full bg-mintSoft border border-mint/70 text-[11px] font-semibold text-[#166534]"
+              type="button"
+              class="inline-flex items-center gap-1.5 px-2.5 py-1.5 sm:py-1 rounded-full bg-mintSoft border border-mint/70 text-[11px] font-semibold text-[#166534] cursor-pointer"
               title="Sincronizado en la nube"
             >
               <span class="w-2 h-2 rounded-full bg-[#22C55E]"></span>
               <span id="sync-badge-text" class="hidden sm:inline">En línea</span>
-            </span>
+            </button>
 
             <!-- Avisos / Notificaciones en header compacto -->
             <button
@@ -406,8 +416,9 @@
             </button>
 
             <div class="hero-top-actions">
-              <span
+              <button
                 id="hero-sync-badge"
+                type="button"
                 class="hero-glass-btn"
                 title="Sincronizado en la nube"
                 aria-label="Estado de sincronización"
@@ -416,7 +427,7 @@
                   id="hero-sync-dot"
                   class="w-2.5 h-2.5 rounded-full bg-[#4ADE80] ring-2 ring-white/40"
                 ></span>
-              </span>
+              </button>
 
               <button
                 id="btn-hero-install-pwa"
@@ -564,6 +575,9 @@
             Configurar
           </button>
         </div>
+
+        <!-- Banner suave de estado offline / cambios pendientes de sincronizar -->
+        <div id="offline-sync-banner" class="hidden mb-4"></div>
 
         <!-- Banner persistente suave si faltan tomas de fórmula o gotitas de hoy -->
         <div id="daily-feeding-alert-banner" class="hidden mb-4"></div>
@@ -3552,6 +3566,6 @@
     </div>
 
     <!-- Script principal modular ES6+ -->
-    <script type="module" src="./app.js?v=1.13.0"></script>
+    <script type="module" src="./app.js?v=1.14.0"></script>
   </body>
 </html>
